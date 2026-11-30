@@ -7,336 +7,168 @@ import {
   PrismaClient,
 } from '@prisma/client';
 
-interface SeedMediaSpec {
-  fileUrl: string;
-  fileName: string;
-  sizeBytes: number;
-}
-
-interface SeedPostSpec {
-  id: string;
-  authorEmail: string;
+interface PostTemplate {
   type: PostType;
   category: PostCategory;
   audience: Audience;
-  body: string;
   status: PostStatus;
   isOfficial?: boolean;
-  publisherLabel?: string;
   isPinned?: boolean;
   daysAgo: number;
-  media: SeedMediaSpec[];
+  buildBody: (churchName: string, town: string, state: string) => string;
+  media: Array<{ fileUrl: string; fileName: string; sizeBytes: number }>;
 }
 
-const SEED_POSTS: SeedPostSpec[] = [
+const POST_TEMPLATES: PostTemplate[] = [
   {
-    id: '10000000-0000-4000-8000-000000000001',
-    authorEmail: 'admin@nkst.org.ng',
     type: PostType.image,
     category: PostCategory.announcement,
     audience: Audience.general,
-    body: '2026 NKST Annual Synod Assembly at National Headquarters, Mkar. Delegates from all classes and local congregations are requested to complete accreditation before Friday 4:00 PM.',
     status: PostStatus.approved,
     isOfficial: true,
-    publisherLabel: 'NKST National Headquarters, Mkar',
     isPinned: true,
     daysAgo: 1,
+    buildBody: (name, town, state) =>
+      `Official Announcement from ${name} (${town}, ${state}): Combined Sunday Thanksgiving & Communion Service holds this Sunday at 8:30 AM. All fellowship groups are encouraged to attend.`,
     media: [
       {
         fileUrl: 'https://images.unsplash.com/photo-1438232992991-995b7058bbb3?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'mkar-synod-assembly-hall.jpg',
+        fileName: 'thanksgiving-communion-service.jpg',
         sizeBytes: 342100,
       },
       {
         fileUrl: 'https://images.unsplash.com/photo-1519491050282-cf00c82424b4?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'synod-delegates-worship.jpg',
+        fileName: 'sanctuary-worship-gathering.jpg',
         sizeBytes: 298400,
       },
     ],
   },
   {
-    id: '10000000-0000-4000-8000-000000000002',
-    authorEmail: 'admin.ikorodu@nkst.org.ng',
     type: PostType.image,
     category: PostCategory.announcement,
     audience: Audience.church,
-    body: 'Special Thanksgiving & Harvest Service at NKST Church Ikorodu this Sunday at 8:30 AM. All fellowship groups are encouraged to attend in full uniform.',
     status: PostStatus.approved,
     isOfficial: true,
-    publisherLabel: 'NKST Church Ikorodu',
     daysAgo: 2,
-    media: [
-      {
-        fileUrl: 'https://images.unsplash.com/photo-1507692049790-de58290a4334?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'ikorodu-thanksgiving-service.jpg',
-        sizeBytes: 315800,
-      },
-    ],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000003',
-    authorEmail: 'admin.portharcourt@nkst.org.ng',
-    type: PostType.image,
-    category: PostCategory.announcement,
-    audience: Audience.church,
-    body: 'Port Harcourt Mid-Week Bible Study & Prayer Vigil holds this Wednesday at 5:30 PM at Rumuola Link Road sanctuary. Come expectant!',
-    status: PostStatus.approved,
-    isOfficial: true,
-    publisherLabel: 'NKST Church Port Harcourt',
-    daysAgo: 3,
+    buildBody: (name, town) =>
+      `Mid-Week Bible Study & Prayer Vigil at ${name}, ${town} holds this Wednesday at 5:30 PM. Come with your study guide as we continue through the Epistle to the Romans.`,
     media: [
       {
         fileUrl: 'https://images.unsplash.com/photo-1504052434569-70ad5836ab65?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'ph-bible-study-open-scripture.jpg',
+        fileName: 'midweek-bible-study.jpg',
         sizeBytes: 274500,
       },
     ],
   },
   {
-    id: '10000000-0000-4000-8000-000000000004',
-    authorEmail: 'dooshima.tarkaa@nkst.org.ng',
     type: PostType.image,
     category: PostCategory.general,
     audience: Audience.general,
-    body: 'Grateful for a wonderful Sunday worship experience in Ikorodu! The choir rendition of our traditional Tiv hymns lifted every spirit in the sanctuary.',
     status: PostStatus.approved,
-    daysAgo: 4,
+    daysAgo: 3,
+    buildBody: (name) =>
+      `Grateful for a spirit-filled Sunday worship at ${name}! The choir rendition of our traditional Tiv hymns lifted every heart in the congregation.`,
     media: [
       {
         fileUrl: 'https://images.unsplash.com/photo-1510915361894-db8b60106cb1?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'choir-worship-sunday.jpg',
+        fileName: 'sunday-choir-ministration.jpg',
         sizeBytes: 289300,
       },
       {
         fileUrl: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'choir-instruments.jpg',
+        fileName: 'worship-team-instruments.jpg',
         sizeBytes: 241900,
       },
     ],
   },
   {
-    id: '10000000-0000-4000-8000-000000000005',
-    authorEmail: 'aondowase.orngu@nkst.org.ng',
     type: PostType.image,
     category: PostCategory.news,
     audience: Audience.general,
-    body: 'NKST Youth Fellowship Lagos Chapter successfully concluded its 3-day digital skills and entrepreneurship bootcamp with over 140 young members certified.',
     status: PostStatus.approved,
-    daysAgo: 5,
+    daysAgo: 4,
+    buildBody: (name, town) =>
+      `Youth Fellowship at ${name} (${town}) successfully concluded its 3-day digital skills and entrepreneurship workshop with strong participation from young professionals.`,
     media: [
       {
         fileUrl: 'https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'youth-bootcamp-session.jpg',
+        fileName: 'youth-skills-workshop.jpg',
         sizeBytes: 365200,
       },
     ],
   },
   {
-    id: '10000000-0000-4000-8000-000000000006',
-    authorEmail: 'seember.gbaa@nkst.org.ng',
     type: PostType.image,
     category: PostCategory.news,
     audience: Audience.general,
-    body: 'Medical Outreach Report: NKST Port Harcourt Health Ministry provided free blood pressure screening, eye checks, and medications to 210 residents in Rumuokoro.',
     status: PostStatus.approved,
-    daysAgo: 6,
+    daysAgo: 5,
+    buildBody: (name, town, state) =>
+      `Community Medical Outreach Report: ${name} Health & Welfare Ministry provided free blood pressure screening, eye checks, and consultations to residents in ${town}, ${state}.`,
     media: [
       {
         fileUrl: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'medical-outreach-ph.jpg',
+        fileName: 'community-medical-outreach.jpg',
         sizeBytes: 312400,
       },
-      {
-        fileUrl: 'https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'community-care-team.jpg',
-        sizeBytes: 287600,
-      },
     ],
   },
   {
-    id: '10000000-0000-4000-8000-000000000007',
-    authorEmail: 'admin.lokoja@nkst.org.ng',
-    type: PostType.image,
-    category: PostCategory.news,
-    audience: Audience.general,
-    body: 'Foundation stone laid for the new NKST Church Lokoja Children & Catechism Wing along Ganaja Village Road. Praise God for faithful stewardship!',
-    status: PostStatus.approved,
-    daysAgo: 7,
-    media: [
-      {
-        fileUrl: 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'lokoja-building-project.jpg',
-        sizeBytes: 398100,
-      },
-    ],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000008',
-    authorEmail: 'nguveren.iorhemba@nkst.org.ng',
     type: PostType.image,
     category: PostCategory.notice,
     audience: Audience.church,
-    body: 'Notice to all Ikorodu Women Fellowship members: Monthly prayer breakfast has been rescheduled to Saturday 7:30 AM at the main fellowship hall.',
     status: PostStatus.approved,
-    daysAgo: 8,
+    daysAgo: 6,
+    buildBody: (name) =>
+      `Notice to all Women Fellowship members of ${name}: Monthly prayer breakfast holds this Saturday at 7:30 AM in the main fellowship hall. Please invite a sister.`,
     media: [
       {
         fileUrl: 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'women-fellowship-notice.jpg',
+        fileName: 'women-fellowship-breakfast.jpg',
         sizeBytes: 256900,
       },
     ],
   },
   {
-    id: '10000000-0000-4000-8000-000000000009',
-    authorEmail: 'kator.msugh@nkst.org.ng',
-    type: PostType.text,
-    category: PostCategory.notice,
-    audience: Audience.church,
-    body: 'Reminder: Catechism registration for the Q4 intake closes this Sunday after second service. Please bring your baptismal or transfer reference if applicable.',
-    status: PostStatus.approved,
-    daysAgo: 9,
-    media: [],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000010',
-    authorEmail: 'mimidoo.agera@nkst.org.ng',
-    type: PostType.image,
-    category: PostCategory.notice,
-    audience: Audience.general,
-    body: 'Choir rehearsal schedule update for Lokoja & Kogi Zone: Combined Easter Cantata rehearsals begin next Tuesday at 5:00 PM.',
-    status: PostStatus.approved,
-    daysAgo: 10,
-    media: [
-      {
-        fileUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'cantata-rehearsal-notice.jpg',
-        sizeBytes: 301200,
-      },
-    ],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000011',
-    authorEmail: 'bem.katsina@nkst.org.ng',
     type: PostType.image,
     category: PostCategory.advert,
     audience: Audience.general,
-    body: 'New edition of the NKST Hymnbook (Atsam a Tiv) hardcover & pocket editions are now available through the church bookshop and Central Library marketplace.',
     status: PostStatus.approved,
-    daysAgo: 11,
+    daysAgo: 7,
+    buildBody: (name) =>
+      `New hardcover and pocket editions of the NKST Hymnbook (Atsam a Tiv) and study manuals are now available at the ${name} bookshop and Central Library marketplace.`,
     media: [
       {
         fileUrl: 'https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'nkst-hymnbook-editions.jpg',
+        fileName: 'nkst-hymnbook-marketplace.jpg',
         sizeBytes: 334500,
       },
     ],
   },
   {
-    id: '10000000-0000-4000-8000-000000000012',
-    authorEmail: 'seember.gbaa@nkst.org.ng',
-    type: PostType.image,
-    category: PostCategory.advert,
-    audience: Audience.general,
-    body: 'NKST Women Cooperative Catering & Event Services in Port Harcourt — available for weddings, dedications, and church conventions. Contact our fellowship desk.',
-    status: PostStatus.approved,
-    daysAgo: 12,
-    media: [
-      {
-        fileUrl: 'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'fellowship-catering-advert.jpg',
-        sizeBytes: 292800,
-      },
-    ],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000013',
-    authorEmail: 'dooshima.tarkaa@nkst.org.ng',
-    type: PostType.image,
-    category: PostCategory.advert,
-    audience: Audience.church,
-    body: 'Annual Youth Convention Polo Shirts & Souvenirs are ready for pre-order in Ikorodu. Sizes S to XXL available; pick up at the Youth Desk after Sunday service.',
-    status: PostStatus.approved,
-    daysAgo: 13,
-    media: [
-      {
-        fileUrl: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'youth-convention-shirts.jpg',
-        sizeBytes: 245600,
-      },
-    ],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000014',
-    authorEmail: 'admin@nkst.org.ng',
     type: PostType.image,
     category: PostCategory.important,
-    audience: Audience.general,
-    body: 'IMPORTANT: All NKST members are reminded to complete membership verification through their local church admin or catechism leader to unlock full community features.',
+    audience: Audience.church,
     status: PostStatus.approved,
-    daysAgo: 14,
+    daysAgo: 8,
+    buildBody: (name) =>
+      `IMPORTANT: All ${name} members are reminded to complete membership verification through their Church Admin or Catechism Leader to unlock full platform features.`,
     media: [
       {
         fileUrl: 'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'membership-verification-guide.jpg',
+        fileName: 'membership-verification-notice.jpg',
         sizeBytes: 268400,
       },
     ],
   },
   {
-    id: '10000000-0000-4000-8000-000000000015',
-    authorEmail: 'admin.ikorodu@nkst.org.ng',
-    type: PostType.text,
-    category: PostCategory.important,
-    audience: Audience.church,
-    body: 'Important Security & Safeguarding Reminder: Photos involving minors uploaded to church galleries must have explicit guardian consent checked before moderation review.',
-    status: PostStatus.approved,
-    daysAgo: 15,
-    media: [],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000016',
-    authorEmail: 'admin.portharcourt@nkst.org.ng',
-    type: PostType.image,
-    category: PostCategory.important,
-    audience: Audience.church,
-    body: 'Important Traffic & Parking Advisory: Due to road maintenance near Rumuola Junction this Sunday, please use the rear church gate for vehicle drop-offs.',
-    status: PostStatus.approved,
-    daysAgo: 16,
-    media: [
-      {
-        fileUrl: 'https://images.unsplash.com/photo-1449824913935-59a10b8d2000?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'parking-advisory-map.jpg',
-        sizeBytes: 329100,
-      },
-    ],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000017',
-    authorEmail: 'aondowase.orngu@nkst.org.ng',
     type: PostType.image,
     category: PostCategory.general,
-    audience: Audience.general,
-    body: 'Morning devotional reflection from Psalm 121: "I lift up my eyes to the mountains—where does my help come from? My help comes from the LORD." Wishing every NKST family a blessed week.',
+    audience: Audience.church,
     status: PostStatus.pending_review,
     daysAgo: 1,
-    media: [
-      {
-        fileUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'morning-devotional-mountains.jpg',
-        sizeBytes: 384200,
-      },
-    ],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000018',
-    authorEmail: 'kator.msugh@nkst.org.ng',
-    type: PostType.image,
-    category: PostCategory.general,
-    audience: Audience.church,
-    body: 'Highlights from our Port Harcourt Men Fellowship Saturday sanitation and community outreach exercise. Thank you to everyone who showed up early!',
-    status: PostStatus.pending_review,
-    daysAgo: 2,
+    buildBody: (name, town) =>
+      `Highlights from our ${name} Men Fellowship Saturday community sanitation and visitation outreach in ${town}. Thank you to everyone who joined early!`,
     media: [
       {
         fileUrl: 'https://images.unsplash.com/photo-1559027615-cd4628902d4a?auto=format&fit=crop&w=1200&q=80',
@@ -346,109 +178,126 @@ const SEED_POSTS: SeedPostSpec[] = [
     ],
   },
   {
-    id: '10000000-0000-4000-8000-000000000019',
-    authorEmail: 'mimidoo.agera@nkst.org.ng',
-    type: PostType.image,
-    category: PostCategory.news,
+    type: PostType.text,
+    category: PostCategory.notice,
     audience: Audience.church,
-    body: 'NKST Lokoja Youth Choir invited to minister at the Kogi State Christian Association Unity Carol next month. Rehearsals hold every Thursday and Saturday.',
     status: PostStatus.pending_review,
     daysAgo: 2,
-    media: [
-      {
-        fileUrl: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1200&q=80',
-        fileName: 'lokoja-youth-choir.jpg',
-        sizeBytes: 318900,
-      },
-    ],
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000020',
-    authorEmail: 'bem.katsina@nkst.org.ng',
-    type: PostType.text,
-    category: PostCategory.general,
-    audience: Audience.general,
-    body: 'Does anyone have study notes from last week’s Synod Doctrine Seminar on Christian Stewardship? Would appreciate a copy in the Central Library.',
-    status: PostStatus.pending_review,
-    daysAgo: 3,
+    buildBody: (name) =>
+      `Reminder for ${name} Catechism Class: Q4 registration closes this Sunday after second service. Candidates should meet the Catechism Leader at the front vestry.`,
     media: [],
   },
 ];
 
+function buildDeterministicPostId(churchIndex: number, postIndex: number): string {
+  const cHex = (churchIndex + 1).toString(16).padStart(4, '0');
+  const pHex = (postIndex + 1).toString(16).padStart(12, '0');
+  return `20000000-${cHex}-4000-8000-${pHex}`;
+}
+
 export async function seedPosts(prisma: PrismaClient) {
-  console.log('Seeding 20 NKST community posts across categories with image media...');
+  console.log('Seeding 10 posts per church from existing church members...');
 
-  const emails = Array.from(new Set(SEED_POSTS.map((p) => p.authorEmail)));
-  const members = await prisma.member.findMany({
-    where: { email: { in: emails } },
-    select: { id: true, email: true, churchId: true },
+  // Clean up previous 10000000-... seed batch if present
+  await prisma.post.deleteMany({
+    where: { id: { startsWith: '10000000-0000-4000-8000-' } },
   });
-  const memberByEmail = new Map(members.map((m) => [m.email, m]));
 
-  let seededCount = 0;
-  let mediaCount = 0;
+  const churches = await prisma.church.findMany({
+    where: { deletedAt: null },
+    include: {
+      members: {
+        where: { deletedAt: null },
+        select: { id: true, email: true },
+        orderBy: { createdAt: 'asc' },
+      },
+    },
+    orderBy: [{ isHeadquarters: 'desc' }, { name: 'asc' }],
+  });
 
-  for (const spec of SEED_POSTS) {
-    const author = memberByEmail.get(spec.authorEmail);
-    if (!author) {
-      console.warn(`Skipping post ${spec.id}: author ${spec.authorEmail} not found.`);
+  let totalPosts = 0;
+  let totalMedia = 0;
+
+  for (let cIdx = 0; cIdx < churches.length; cIdx++) {
+    const church = churches[cIdx];
+    if (church.members.length === 0) {
+      console.warn(`Skipping ${church.name}: no existing members found.`);
       continue;
     }
 
-    const createdAt = new Date(Date.now() - spec.daysAgo * 24 * 60 * 60 * 1000);
-    const approvedAt = spec.status === PostStatus.approved ? createdAt : null;
+    for (let pIdx = 0; pIdx < POST_TEMPLATES.length; pIdx++) {
+      const tpl = POST_TEMPLATES[pIdx];
+      const postId = buildDeterministicPostId(cIdx, pIdx);
 
-    await prisma.post.upsert({
-      where: { id: spec.id },
-      update: {
-        type: spec.type,
-        category: spec.category,
-        audience: spec.audience,
-        audienceChurchId: spec.audience === Audience.church ? author.churchId : null,
-        body: spec.body,
-        status: spec.status,
-        isOfficial: spec.isOfficial ?? false,
-        publisherLabel: spec.publisherLabel ?? null,
-        isPinned: spec.isPinned ?? false,
-        approvedAt,
-      },
-      create: {
-        id: spec.id,
-        authorId: author.id,
-        churchId: author.churchId,
-        type: spec.type,
-        category: spec.category,
-        audience: spec.audience,
-        audienceChurchId: spec.audience === Audience.church ? author.churchId : null,
-        body: spec.body,
-        status: spec.status,
-        isOfficial: spec.isOfficial ?? false,
-        publisherLabel: spec.publisherLabel ?? null,
-        isPinned: spec.isPinned ?? false,
-        approvedAt,
-        createdAt,
-      },
-    });
+      // Official announcements prefer the church admin; other posts pick randomly from existing members
+      const randomMember =
+        church.members[Math.floor(Math.random() * church.members.length)];
+      const authorId =
+        tpl.isOfficial && church.adminMemberId ? church.adminMemberId : randomMember.id;
 
-    // Sync media idempotently
-    await prisma.postMedia.deleteMany({ where: { postId: spec.id } });
-    if (spec.media.length > 0) {
-      await prisma.postMedia.createMany({
-        data: spec.media.map((m, idx) => ({
-          postId: spec.id,
-          kind: MediaKind.image,
-          fileUrl: m.fileUrl,
-          fileName: m.fileName,
-          mimeType: 'image/jpeg',
-          sizeBytes: m.sizeBytes,
-          position: idx,
-        })),
+      const createdAt = new Date(
+        Date.now() - (tpl.daysAgo * 24 + cIdx * 3 + pIdx) * 60 * 60 * 1000,
+      );
+      const approvedAt = tpl.status === PostStatus.approved ? createdAt : null;
+      const body = tpl.buildBody(church.name, church.town, church.state);
+
+      await prisma.post.upsert({
+        where: { id: postId },
+        update: {
+          authorId,
+          churchId: church.id,
+          type: tpl.type,
+          category: tpl.category,
+          audience: tpl.audience,
+          audienceChurchId: tpl.audience === Audience.church ? church.id : null,
+          body,
+          status: tpl.status,
+          isOfficial: tpl.isOfficial ?? false,
+          publisherLabel: tpl.isOfficial ? church.name : null,
+          isPinned: tpl.isPinned ?? false,
+          approvedAt,
+        },
+        create: {
+          id: postId,
+          authorId,
+          churchId: church.id,
+          type: tpl.type,
+          category: tpl.category,
+          audience: tpl.audience,
+          audienceChurchId: tpl.audience === Audience.church ? church.id : null,
+          body,
+          status: tpl.status,
+          isOfficial: tpl.isOfficial ?? false,
+          publisherLabel: tpl.isOfficial ? church.name : null,
+          isPinned: tpl.isPinned ?? false,
+          approvedAt,
+          createdAt,
+        },
       });
-      mediaCount += spec.media.length;
+
+      await prisma.postMedia.deleteMany({ where: { postId } });
+      if (tpl.media.length > 0) {
+        await prisma.postMedia.createMany({
+          data: tpl.media.map((m, mIdx) => ({
+            postId,
+            kind: MediaKind.image,
+            fileUrl: m.fileUrl,
+            fileName: m.fileName,
+            mimeType: 'image/jpeg',
+            sizeBytes: m.sizeBytes,
+            position: mIdx,
+          })),
+        });
+        totalMedia += tpl.media.length;
+      }
+
+      totalPosts += 1;
     }
 
-    seededCount += 1;
+    console.log(
+      `Seeded ${POST_TEMPLATES.length} posts for ${church.name} (${church.members.length} members pool).`,
+    );
   }
 
-  console.log(`Seeded ${seededCount} posts with ${mediaCount} image attachments.`);
+  console.log(`Seeded ${totalPosts} posts across ${churches.length} churches with ${totalMedia} image attachments.`);
 }
