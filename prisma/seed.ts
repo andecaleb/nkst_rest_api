@@ -4,6 +4,7 @@ import { seedRoles } from './seeds/seed-roles';
 import { seedAdmin } from './seeds/seed-admin';
 import { seedChurchesAndMembers } from './seeds/seed-churches-members';
 import { seedPositions } from './seeds/seed-positions';
+import { seedPosts } from './seeds/seed-posts';
 
 const prisma = new PrismaClient();
 
@@ -14,6 +15,7 @@ async function main() {
   await seedAdmin(prisma);
   await seedChurchesAndMembers(prisma);
   await seedPositions(prisma);
+  await seedPosts(prisma);
   console.log('NKST API database seed completed successfully.');
 }
 
