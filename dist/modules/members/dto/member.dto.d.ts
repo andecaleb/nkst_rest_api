@@ -1,4 +1,10 @@
-import { Gender, ProfileVisibility } from '@prisma/client';
+import { Gender, ProfileVisibility, VerificationState } from '@prisma/client';
+import { PaginationQueryDto } from '../../../common/utils/pagination.util';
+export declare class FilterMembersDto extends PaginationQueryDto {
+    search?: string;
+    churchId?: string;
+    verificationState?: VerificationState;
+}
 export declare class UpdateProfileDto {
     firstName?: string;
     middleName?: string;

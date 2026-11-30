@@ -95,6 +95,7 @@ export declare class IdentityService {
                 profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
             } | null;
             media: {
+                position: number;
                 id: string;
                 createdAt: Date;
                 updatedAt: Date;
@@ -104,7 +105,6 @@ export declare class IdentityService {
                 fileName: string;
                 mimeType: string;
                 sizeBytes: number;
-                position: number;
             }[];
             type: import(".prisma/client").$Enums.PostType;
             churchId: string;

@@ -282,8 +282,8 @@ export declare class MarketplaceService {
         createdAt: Date;
         updatedAt: Date;
         body: string;
-        orderId: string;
         senderId: string;
+        orderId: string;
     }>;
     listOrderMessages(orderId: string, user: AuthenticatedUser): Promise<{
         sender: {
@@ -305,8 +305,8 @@ export declare class MarketplaceService {
         createdAt: Date;
         updatedAt: Date;
         body: string;
-        orderId: string;
         senderId: string;
+        orderId: string;
     }[]>;
     getFulfilmentPool(actor: AuthenticatedUser): Promise<{
         waitingHours: number;

@@ -1,9 +1,79 @@
 import { MembersService } from './members.service';
-import { ChangeChurchDto, SocialLinkDto, SuspendMemberDto, TogglePrivacyDto, UpdateProfileDto } from './dto/member.dto';
+import { ChangeChurchDto, FilterMembersDto, SocialLinkDto, SuspendMemberDto, TogglePrivacyDto, UpdateProfileDto } from './dto/member.dto';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 export declare class MembersController {
     private readonly membersService;
     constructor(membersService: MembersService);
+    listMembers(query: FilterMembersDto, actor: AuthenticatedUser): Promise<{
+        data: ({
+            roles: string[];
+        } | {
+            roles: string[];
+            id: string;
+            firstName: string;
+            middleName: string | null;
+            surname: string;
+            fullName: string;
+            churchId: string;
+            church: {
+                id: string;
+                name: string;
+                state?: string;
+                lga?: string;
+            } | undefined;
+            verificationState: import(".prisma/client").$Enums.VerificationState;
+            isVerified: boolean;
+            verificationBadge: string;
+            profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            photoUrl: string;
+            bio: string | null;
+            gender: string | undefined;
+            state: string | undefined;
+            lga: string | undefined;
+        } | {
+            roles: string[];
+            email: string | undefined;
+            phone: string | undefined;
+            dateOfBirth: Date | undefined;
+            residentialLocation: string | undefined;
+            socialLinks: {
+                id: string;
+                label: string;
+                url: string;
+            }[] | undefined;
+            isPlatformAdmin: boolean | undefined;
+            suspensionReason: any;
+            id: string;
+            firstName: string;
+            middleName: string | null;
+            surname: string;
+            fullName: string;
+            churchId: string;
+            church: {
+                id: string;
+                name: string;
+                state?: string;
+                lga?: string;
+            } | undefined;
+            verificationState: import(".prisma/client").$Enums.VerificationState;
+            isVerified: boolean;
+            verificationBadge: string;
+            profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            photoUrl: string;
+            bio: string | null;
+            gender: string | undefined;
+            state: string | undefined;
+            lga: string | undefined;
+        })[];
+        meta: {
+            total: number;
+            page: number;
+            limit: number;
+            totalPages: number;
+            hasNextPage: boolean;
+            hasPreviousPage: boolean;
+        };
+    }>;
     getMe(user: AuthenticatedUser): Promise<{
         id: string;
         firstName: string;
@@ -359,6 +429,62 @@ export declare class MembersController {
             }[];
         };
     }>;
+    editMemberByAdmin(memberId: string, dto: UpdateProfileDto, actor: AuthenticatedUser): Promise<{
+        id: string;
+        firstName: string;
+        middleName: string | null;
+        surname: string;
+        fullName: string;
+        churchId: string;
+        church: {
+            id: string;
+            name: string;
+            state?: string;
+            lga?: string;
+        } | undefined;
+        verificationState: import(".prisma/client").$Enums.VerificationState;
+        isVerified: boolean;
+        verificationBadge: string;
+        profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+        photoUrl: string;
+        bio: string | null;
+        gender: string | undefined;
+        state: string | undefined;
+        lga: string | undefined;
+    } | {
+        email: string | undefined;
+        phone: string | undefined;
+        dateOfBirth: Date | undefined;
+        residentialLocation: string | undefined;
+        socialLinks: {
+            id: string;
+            label: string;
+            url: string;
+        }[] | undefined;
+        isPlatformAdmin: boolean | undefined;
+        suspensionReason: any;
+        id: string;
+        firstName: string;
+        middleName: string | null;
+        surname: string;
+        fullName: string;
+        churchId: string;
+        church: {
+            id: string;
+            name: string;
+            state?: string;
+            lga?: string;
+        } | undefined;
+        verificationState: import(".prisma/client").$Enums.VerificationState;
+        isVerified: boolean;
+        verificationBadge: string;
+        profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+        photoUrl: string;
+        bio: string | null;
+        gender: string | undefined;
+        state: string | undefined;
+        lga: string | undefined;
+    } | null>;
     suspendMember(memberId: string, dto: SuspendMemberDto, user: AuthenticatedUser): Promise<{
         id: string;
         firstName: string;

@@ -8,17 +8,24 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.OnboardingService = void 0;
 const common_1 = require("@nestjs/common");
 const client_1 = require("@prisma/client");
 const prisma_service_1 = require("../../database/prisma.service");
 const roles_constant_1 = require("../../common/constants/roles.constant");
+const position_permissions_constant_1 = require("../../common/constants/position-permissions.constant");
 const privacy_util_1 = require("../../common/utils/privacy.util");
+const authorization_service_1 = require("../positions/authorization.service");
 let OnboardingService = class OnboardingService {
     prisma;
-    constructor(prisma) {
+    authorizationService;
+    constructor(prisma, authorizationService) {
         this.prisma = prisma;
+        this.authorizationService = authorizationService;
     }
     async getMyVerificationStatus(user) {
         const [member, requests] = await Promise.all([
@@ -186,7 +193,10 @@ let OnboardingService = class OnboardingService {
             status: { in: [client_1.VerificationRequestStatus.submitted, client_1.VerificationRequestStatus.ready_for_review] },
         };
         if (!actor.isPlatformAdmin) {
-            where.churchId = { in: actor.administeredChurchIds };
+            where.churchId =
+                actor.administeredChurchIds.length > 0
+                    ? { in: actor.administeredChurchIds }
+                    : actor.churchId;
         }
         else if (churchId) {
             where.churchId = churchId;
@@ -213,7 +223,7 @@ let OnboardingService = class OnboardingService {
         });
         if (!request)
             throw new common_1.NotFoundException('Verification request not found');
-        this.assertCanReviewChurch(actor, request.churchId);
+        await this.assertCanReviewChurch(actor, request.churchId);
         if (request.pathway === client_1.VerificationPathway.acknowledgement &&
             request._count.acknowledgements < roles_constant_1.REQUIRED_ACKNOWLEDGEMENTS &&
             !actor.isPlatformAdmin) {
@@ -268,7 +278,7 @@ let OnboardingService = class OnboardingService {
         });
         if (!request)
             throw new common_1.NotFoundException('Verification request not found');
-        this.assertCanReviewChurch(actor, request.churchId);
+        await this.assertCanReviewChurch(actor, request.churchId);
         const updated = await this.prisma.$transaction(async (tx) => {
             const req = await tx.verificationRequest.update({
                 where: { id: requestId },
@@ -303,7 +313,7 @@ let OnboardingService = class OnboardingService {
         });
         if (!member)
             throw new common_1.NotFoundException('Member not found');
-        this.assertCanReviewChurch(actor, member.churchId);
+        await this.assertCanReviewChurch(actor, member.churchId);
         const pathway = actor.isPlatformAdmin
             ? client_1.VerificationPathway.platform
             : client_1.VerificationPathway.church;
@@ -371,17 +381,55 @@ let OnboardingService = class OnboardingService {
             groupJoinRequestsReleased: joinRequests.count,
         };
     }
-    assertCanReviewChurch(actor, churchId) {
+    async unverifyMember(memberId, actor, dto) {
+        const member = await this.prisma.member.findFirst({
+            where: { id: memberId, deletedAt: null },
+        });
+        if (!member)
+            throw new common_1.NotFoundException('Member not found');
+        await this.assertCanReviewChurch(actor, member.churchId);
+        const updated = await this.prisma.member.update({
+            where: { id: member.id },
+            data: {
+                verificationState: client_1.VerificationState.registered,
+                platformVerified: false,
+            },
+        });
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: actor.id,
+                action: 'member.unverified',
+                entityType: 'member',
+                entityId: member.id,
+                metadata: {
+                    churchId: member.churchId,
+                    before: { verificationState: member.verificationState },
+                    after: { verificationState: updated.verificationState },
+                    note: dto?.decisionNote,
+                },
+            },
+        });
+        return updated;
+    }
+    async assertCanReviewChurch(actor, churchId) {
         if (actor.isPlatformAdmin)
             return;
-        if (!actor.administeredChurchIds.includes(churchId)) {
-            throw new common_1.ForbiddenException('You can only review verification requests for your own church');
+        if (this.authorizationService) {
+            const allowed = await this.authorizationService.can(actor, position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { branchId: churchId, allowPlatformAdmin: true });
+            if (allowed)
+                return;
         }
+        else if (actor.administeredChurchIds.includes(churchId)) {
+            return;
+        }
+        throw new common_1.ForbiddenException('You can only review verification requests for your own church');
     }
 };
 exports.OnboardingService = OnboardingService;
 exports.OnboardingService = OnboardingService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __param(1, (0, common_1.Optional)()),
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
+        authorization_service_1.AuthorizationService])
 ], OnboardingService);
 //# sourceMappingURL=onboarding.service.js.map

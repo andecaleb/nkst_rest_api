@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MembersService } from './members.service';
 import {
   ChangeChurchDto,
+  FilterMembersDto,
   SocialLinkDto,
   SuspendMemberDto,
   TogglePrivacyDto,
@@ -11,13 +12,29 @@ import {
 import { AuthenticatedUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import { ROLES } from '../../common/constants/roles.constant';
+import { POSITION_PERMISSIONS } from '../../common/constants/position-permissions.constant';
 import { UuidValidationPipe } from '../../common/pipes/uuid-validation.pipe';
 
 @ApiTags('02 — Members & Profiles')
 @Controller('members')
 export class MembersController {
   constructor(private readonly membersService: MembersService) {}
+
+  @ApiBearerAuth()
+  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_VIEW, { allowPlatformAdmin: true })
+  @Get()
+  @ApiOperation({
+    summary:
+      'List members scoped by branch permission (Platform Admin sees all; Church Admin / members.view sees own branch)',
+  })
+  listMembers(
+    @Query() query: FilterMembersDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.membersService.listMembers(query, actor);
+  }
 
   @ApiBearerAuth()
   @Get('me')
@@ -72,6 +89,18 @@ export class MembersController {
     @CurrentUser() viewer?: AuthenticatedUser,
   ) {
     return this.membersService.getMemberProfile(memberId, viewer);
+  }
+
+  @ApiBearerAuth()
+  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_EDIT, { allowPlatformAdmin: true })
+  @Patch(':memberId')
+  @ApiOperation({ summary: 'Edit a branch member profile (requires members.edit permission)' })
+  editMemberByAdmin(
+    @Param('memberId', UuidValidationPipe) memberId: string,
+    @Body() dto: UpdateProfileDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.membersService.updateMemberByBranchLeader(memberId, dto, actor);
   }
 
   @ApiBearerAuth()

@@ -25,8 +25,10 @@ const onboarding_module_1 = require("./modules/onboarding/onboarding.module");
 const communication_module_1 = require("./modules/communication/communication.module");
 const events_module_1 = require("./modules/events/events.module");
 const audit_module_1 = require("./modules/audit/audit.module");
+const positions_module_1 = require("./modules/positions/positions.module");
 const jwt_auth_guard_1 = require("./common/guards/jwt-auth.guard");
 const roles_guard_1 = require("./common/guards/roles.guard");
+const position_permission_guard_1 = require("./common/guards/position-permission.guard");
 const http_exception_filter_1 = require("./common/filters/http-exception.filter");
 const json_api_interceptor_1 = require("./common/interceptors/json-api.interceptor");
 let AppModule = class AppModule {
@@ -57,11 +59,13 @@ exports.AppModule = AppModule = __decorate([
             communication_module_1.CommunicationModule,
             events_module_1.EventsModule,
             audit_module_1.AuditModule,
+            positions_module_1.PositionsModule,
         ],
         providers: [
             { provide: core_1.APP_GUARD, useClass: throttler_1.ThrottlerGuard },
             { provide: core_1.APP_GUARD, useClass: jwt_auth_guard_1.JwtAuthGuard },
             { provide: core_1.APP_GUARD, useClass: roles_guard_1.RolesGuard },
+            { provide: core_1.APP_GUARD, useClass: position_permission_guard_1.PositionPermissionGuard },
             { provide: core_1.APP_FILTER, useClass: http_exception_filter_1.AllExceptionsFilter },
             { provide: core_1.APP_INTERCEPTOR, useClass: json_api_interceptor_1.JsonApiInterceptor },
         ],

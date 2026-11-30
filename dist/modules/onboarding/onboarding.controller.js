@@ -18,8 +18,8 @@ const swagger_1 = require("@nestjs/swagger");
 const onboarding_service_1 = require("./onboarding.service");
 const verification_dto_1 = require("./dto/verification.dto");
 const current_user_decorator_1 = require("../../common/decorators/current-user.decorator");
-const roles_decorator_1 = require("../../common/decorators/roles.decorator");
-const roles_constant_1 = require("../../common/constants/roles.constant");
+const require_permission_decorator_1 = require("../../common/decorators/require-permission.decorator");
+const position_permissions_constant_1 = require("../../common/constants/position-permissions.constant");
 const verified_member_guard_1 = require("../../common/guards/verified-member.guard");
 const uuid_validation_pipe_1 = require("../../common/pipes/uuid-validation.pipe");
 let OnboardingController = class OnboardingController {
@@ -47,6 +47,9 @@ let OnboardingController = class OnboardingController {
     }
     directValidate(actor, dto) {
         return this.onboardingService.directValidate(actor, dto);
+    }
+    unverifyMember(memberId, actor, dto) {
+        return this.onboardingService.unverifyMember(memberId, actor, dto);
     }
 };
 exports.OnboardingController = OnboardingController;
@@ -79,10 +82,10 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], OnboardingController.prototype, "acknowledge", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(roles_constant_1.ROLES.CHURCH_ADMIN, roles_constant_1.ROLES.PLATFORM_ADMIN),
+    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true }),
     (0, common_1.Get)('queue'),
     (0, swagger_1.ApiQuery)({ name: 'churchId', required: false }),
-    (0, swagger_1.ApiOperation)({ summary: 'View verification review queue (VER-03)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'View verification review queue (VER-03 — requires members.verify)' }),
     __param(0, (0, current_user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Query)('churchId')),
     __metadata("design:type", Function),
@@ -90,9 +93,11 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], OnboardingController.prototype, "getQueue", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(roles_constant_1.ROLES.CHURCH_ADMIN, roles_constant_1.ROLES.PLATFORM_ADMIN),
+    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true }),
     (0, common_1.Patch)('requests/:requestId/approve'),
-    (0, swagger_1.ApiOperation)({ summary: 'Approve a verification request and release held content (VER-07)' }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Approve a verification request and release held content (VER-07 — requires members.verify)',
+    }),
     __param(0, (0, common_1.Param)('requestId', uuid_validation_pipe_1.UuidValidationPipe)),
     __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __param(2, (0, common_1.Body)()),
@@ -101,9 +106,11 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], OnboardingController.prototype, "approve", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(roles_constant_1.ROLES.CHURCH_ADMIN, roles_constant_1.ROLES.PLATFORM_ADMIN),
+    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true }),
     (0, common_1.Patch)('requests/:requestId/reject'),
-    (0, swagger_1.ApiOperation)({ summary: 'Reject a verification request with a mandatory reason (VER-04)' }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Reject a verification request with a mandatory reason (VER-04 — requires members.verify)',
+    }),
     __param(0, (0, common_1.Param)('requestId', uuid_validation_pipe_1.UuidValidationPipe)),
     __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __param(2, (0, common_1.Body)()),
@@ -112,15 +119,28 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], OnboardingController.prototype, "reject", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(roles_constant_1.ROLES.CHURCH_ADMIN, roles_constant_1.ROLES.PLATFORM_ADMIN),
+    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true }),
     (0, common_1.Post)('direct-validate'),
-    (0, swagger_1.ApiOperation)({ summary: 'Directly validate a member via Church (Pathway C) or Platform (Pathway D) validation' }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Directly validate a member via Church (Pathway C) or Platform (Pathway D) validation (requires members.verify)',
+    }),
     __param(0, (0, current_user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object, verification_dto_1.DirectValidateMemberDto]),
     __metadata("design:returntype", void 0)
 ], OnboardingController.prototype, "directValidate", null);
+__decorate([
+    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true }),
+    (0, common_1.Patch)('members/:memberId/unverify'),
+    (0, swagger_1.ApiOperation)({ summary: 'Revoke a branch member verification status (requires members.verify)' }),
+    __param(0, (0, common_1.Param)('memberId', uuid_validation_pipe_1.UuidValidationPipe)),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __param(2, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, verification_dto_1.ReviewVerificationDto]),
+    __metadata("design:returntype", void 0)
+], OnboardingController.prototype, "unverifyMember", null);
 exports.OnboardingController = OnboardingController = __decorate([
     (0, swagger_1.ApiTags)('04 — Membership Verification'),
     (0, swagger_1.ApiBearerAuth)(),

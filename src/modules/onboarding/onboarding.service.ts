@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   CommentStatus,
@@ -25,11 +26,16 @@ import {
 } from './dto/verification.dto';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { REQUIRED_ACKNOWLEDGEMENTS } from '../../common/constants/roles.constant';
+import { POSITION_PERMISSIONS } from '../../common/constants/position-permissions.constant';
 import { serializeMemberCard } from '../../common/utils/privacy.util';
+import { AuthorizationService } from '../positions/authorization.service';
 
 @Injectable()
 export class OnboardingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly authorizationService?: AuthorizationService,
+  ) {}
 
   /**
    * VER-01, VER-02, VER-05, VER-06: Get member's verification status, progress, and full history.
@@ -238,7 +244,10 @@ export class OnboardingService {
     };
 
     if (!actor.isPlatformAdmin) {
-      where.churchId = { in: actor.administeredChurchIds };
+      where.churchId =
+        actor.administeredChurchIds.length > 0
+          ? { in: actor.administeredChurchIds }
+          : actor.churchId;
     } else if (churchId) {
       where.churchId = churchId;
     }
@@ -274,7 +283,7 @@ export class OnboardingService {
     });
     if (!request) throw new NotFoundException('Verification request not found');
 
-    this.assertCanReviewChurch(actor, request.churchId);
+    await this.assertCanReviewChurch(actor, request.churchId);
 
     if (
       request.pathway === VerificationPathway.acknowledgement &&
@@ -351,7 +360,7 @@ export class OnboardingService {
     });
     if (!request) throw new NotFoundException('Verification request not found');
 
-    this.assertCanReviewChurch(actor, request.churchId);
+    await this.assertCanReviewChurch(actor, request.churchId);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const req = await tx.verificationRequest.update({
@@ -396,7 +405,7 @@ export class OnboardingService {
     });
     if (!member) throw new NotFoundException('Member not found');
 
-    this.assertCanReviewChurch(actor, member.churchId);
+    await this.assertCanReviewChurch(actor, member.churchId);
 
     const pathway = actor.isPlatformAdmin
       ? VerificationPathway.platform
@@ -476,10 +485,59 @@ export class OnboardingService {
     };
   }
 
-  private assertCanReviewChurch(actor: AuthenticatedUser, churchId: string) {
+  /**
+   * Revoke verification for a branch member (requires `members.verify` for that church).
+   */
+  async unverifyMember(
+    memberId: string,
+    actor: AuthenticatedUser,
+    dto: ReviewVerificationDto,
+  ) {
+    const member = await this.prisma.member.findFirst({
+      where: { id: memberId, deletedAt: null },
+    });
+    if (!member) throw new NotFoundException('Member not found');
+
+    await this.assertCanReviewChurch(actor, member.churchId);
+
+    const updated = await this.prisma.member.update({
+      where: { id: member.id },
+      data: {
+        verificationState: VerificationState.registered,
+        platformVerified: false,
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: actor.id,
+        action: 'member.unverified',
+        entityType: 'member',
+        entityId: member.id,
+        metadata: {
+          churchId: member.churchId,
+          before: { verificationState: member.verificationState },
+          after: { verificationState: updated.verificationState },
+          note: dto?.decisionNote,
+        },
+      },
+    });
+
+    return updated;
+  }
+
+  private async assertCanReviewChurch(actor: AuthenticatedUser, churchId: string) {
     if (actor.isPlatformAdmin) return;
-    if (!actor.administeredChurchIds.includes(churchId)) {
-      throw new ForbiddenException('You can only review verification requests for your own church');
+    if (this.authorizationService) {
+      const allowed = await this.authorizationService.can(
+        actor,
+        POSITION_PERMISSIONS.MEMBERS_VERIFY,
+        { branchId: churchId, allowPlatformAdmin: true },
+      );
+      if (allowed) return;
+    } else if (actor.administeredChurchIds.includes(churchId)) {
+      return;
     }
+    throw new ForbiddenException('You can only review verification requests for your own church');
   }
 }

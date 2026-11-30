@@ -22,6 +22,7 @@ export declare class AnnouncementsController {
             profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
         } | null;
         media: {
+            position: number;
             id: string;
             createdAt: Date;
             updatedAt: Date;
@@ -31,7 +32,6 @@ export declare class AnnouncementsController {
             fileName: string;
             mimeType: string;
             sizeBytes: number;
-            position: number;
         }[];
         type: import(".prisma/client").$Enums.PostType;
         churchId: string;
@@ -70,6 +70,7 @@ export declare class AnnouncementsController {
             profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
         } | null;
         media: {
+            position: number;
             id: string;
             createdAt: Date;
             updatedAt: Date;
@@ -79,7 +80,6 @@ export declare class AnnouncementsController {
             fileName: string;
             mimeType: string;
             sizeBytes: number;
-            position: number;
         }[];
         type: import(".prisma/client").$Enums.PostType;
         churchId: string;

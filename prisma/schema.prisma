@@ -281,6 +281,18 @@ enum DevicePlatform {
   web
 }
 
+enum DirectMessageStatus {
+  pending_approval
+  approved
+  rejected
+}
+
+enum KeywordSeverity {
+  low
+  medium
+  high
+}
+
 // ============================================================================
 // 01 — ROLES & PERMISSIONS (Functional RBAC)
 // ============================================================================
@@ -377,6 +389,9 @@ model Church {
   sellerAccesses       SellerAccess[]
   orders               Order[]
   verificationRequests VerificationRequest[]
+  directMessages       DirectMessage[]
+  positionAssignments  PositionAssignment[]
+  positionPermissions  PositionPermission[]
 
   @@unique([name, lga])
   @@index([state])
@@ -453,6 +468,12 @@ model Member {
   deviceTokens           DeviceToken[]
   notificationPreference NotificationPreference?
   auditLogs              AuditLog[]
+  sentDirectMessages     DirectMessage[]         @relation("DirectMessageSender")
+  receivedDirectMessages DirectMessage[]         @relation("DirectMessageRecipient")
+  reviewedDirectMessages DirectMessage[]         @relation("DirectMessageReviewer")
+  flaggedKeywordsCreated FlaggedKeyword[]        @relation("FlaggedKeywordCreator")
+  positionAssignments    PositionAssignment[]    @relation("MemberPositionAssignments")
+  assignedPositionsGiven PositionAssignment[]    @relation("PositionAssignedBy")
 
   @@index([churchId])
   @@index([verificationState])
@@ -1050,4 +1071,114 @@ model AuditLog {
   @@index([actorId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// ============================================================================
+// 11 — MEMBER INBOX, CHURCH ADMIN APPROVAL & PLATFORM KEYWORD FLAGGING
+// ============================================================================
+
+model FlaggedKeyword {
+  id          String          @id @default(uuid())
+  keyword     String          @unique
+  severity    KeywordSeverity @default(medium)
+  isActive    Boolean         @default(true) @map("is_active")
+  createdById String?         @map("created_by")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  createdBy Member? @relation("FlaggedKeywordCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([isActive])
+  @@map("flagged_keywords")
+}
+
+model DirectMessage {
+  id              String              @id @default(uuid())
+  senderId        String              @map("sender_id")
+  recipientId     String              @map("recipient_id")
+  churchId        String              @map("church_id")
+  subject         String?
+  body            String
+  status          DirectMessageStatus @default(pending_approval)
+  isFlagged       Boolean             @default(false) @map("is_flagged")
+  matchedKeywords String[]            @default([]) @map("matched_keywords")
+  reviewedById    String?             @map("reviewed_by")
+  reviewedAt      DateTime?           @map("reviewed_at")
+  reviewNote      String?             @map("review_note")
+  rejectionReason String?             @map("rejection_reason")
+  deliveredAt     DateTime?           @map("delivered_at")
+  readAt          DateTime?           @map("read_at")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+  deletedAt       DateTime?           @map("deleted_at")
+
+  sender     Member  @relation("DirectMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipient  Member  @relation("DirectMessageRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  church     Church  @relation(fields: [churchId], references: [id])
+  reviewedBy Member? @relation("DirectMessageReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([recipientId, status, deliveredAt])
+  @@index([senderId, createdAt])
+  @@index([churchId, status, createdAt])
+  @@index([isFlagged, status])
+  @@map("direct_messages")
+}
+
+// ============================================================================
+// 13 — HQ CHURCH POSITIONS, BRANCH ASSIGNMENTS & PER-BRANCH PERMISSIONS
+// Convention: maxSeats == NULL means unlimited seats; otherwise integer >= 1
+// ============================================================================
+
+model Position {
+  id          String   @id @default(uuid())
+  title       String   @unique
+  description String
+  /// NULL = unlimited seats; otherwise integer >= 1 (enforced by SQL CHECK constraint)
+  maxSeats    Int?     @map("max_seats")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  assignments PositionAssignment[]
+  permissions PositionPermission[]
+
+  @@index([isActive])
+  @@map("positions")
+}
+
+model PositionAssignment {
+  id           String    @id @default(uuid())
+  churchId     String    @map("church_id")
+  positionId   String    @map("position_id")
+  memberId     String    @map("member_id")
+  assignedById String?   @map("assigned_by")
+  startedAt    DateTime  @default(now()) @map("started_at")
+  endedAt      DateTime? @map("ended_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  church     Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  position   Position @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  member     Member   @relation("MemberPositionAssignments", fields: [memberId], references: [id], onDelete: Cascade)
+  assignedBy Member?  @relation("PositionAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([churchId, positionId])
+  @@index([memberId])
+  @@map("position_assignments")
+}
+
+model PositionPermission {
+  id            String   @id @default(uuid())
+  churchId      String   @map("church_id")
+  positionId    String   @map("position_id")
+  permissionKey String   @map("permission_key")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  church   Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  position Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+
+  @@unique([churchId, positionId, permissionKey])
+  @@index([churchId, positionId])
+  @@map("position_permissions")
 }

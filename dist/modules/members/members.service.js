@@ -14,10 +14,92 @@ const common_1 = require("@nestjs/common");
 const client_1 = require("@prisma/client");
 const prisma_service_1 = require("../../database/prisma.service");
 const privacy_util_1 = require("../../common/utils/privacy.util");
+const pagination_util_1 = require("../../common/utils/pagination.util");
+const roles_constant_1 = require("../../common/constants/roles.constant");
 let MembersService = class MembersService {
     prisma;
     constructor(prisma) {
         this.prisma = prisma;
+    }
+    async listMembers(query, actor) {
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 25;
+        const where = { deletedAt: null };
+        if (!actor.isPlatformAdmin) {
+            const allowedChurchIds = actor.administeredChurchIds.length > 0
+                ? actor.administeredChurchIds
+                : [actor.churchId];
+            where.churchId = { in: allowedChurchIds };
+        }
+        else if (query.churchId) {
+            where.churchId = query.churchId;
+        }
+        if (query.verificationState) {
+            where.verificationState = query.verificationState;
+        }
+        if (query.search) {
+            where.OR = [
+                { firstName: { contains: query.search, mode: 'insensitive' } },
+                { middleName: { contains: query.search, mode: 'insensitive' } },
+                { surname: { contains: query.search, mode: 'insensitive' } },
+                { email: { contains: query.search, mode: 'insensitive' } },
+                { phone: { contains: query.search, mode: 'insensitive' } },
+            ];
+        }
+        const allMatched = await this.prisma.member.findMany({
+            where,
+            include: {
+                church: {
+                    select: { id: true, name: true, state: true, lga: true, adminMemberId: true },
+                },
+                administeredChurches: { select: { id: true } },
+                memberRoles: { include: { role: { select: { name: true } } } },
+                groupMemberships: { where: { role: 'admin' }, select: { groupId: true } },
+            },
+            orderBy: [{ firstName: 'asc' }, { surname: 'asc' }],
+        });
+        const getPriority = (m) => {
+            if (m.isPlatformAdmin)
+                return 0;
+            const isChurchAdmin = m.administeredChurches.length > 0 ||
+                m.church?.adminMemberId === m.id ||
+                m.memberRoles.some((mr) => mr.role.name === roles_constant_1.ROLES.CHURCH_ADMIN);
+            if (isChurchAdmin)
+                return 1;
+            const isGroupAdmin = m.groupMemberships.length > 0 ||
+                m.memberRoles.some((mr) => mr.role.name === roles_constant_1.ROLES.GROUP_ADMIN);
+            if (isGroupAdmin)
+                return 2;
+            return 3;
+        };
+        allMatched.sort((a, b) => {
+            const diff = getPriority(a) - getPriority(b);
+            if (diff !== 0)
+                return diff;
+            const nameA = `${a.firstName} ${a.surname}`.toLowerCase();
+            const nameB = `${b.firstName} ${b.surname}`.toLowerCase();
+            return nameA.localeCompare(nameB);
+        });
+        const total = allMatched.length;
+        const paged = allMatched.slice((page - 1) * limit, page * limit);
+        return {
+            data: paged.map((m) => {
+                const roleSet = new Set([roles_constant_1.ROLES.MEMBER]);
+                m.memberRoles.forEach((mr) => roleSet.add(mr.role.name));
+                if (m.isPlatformAdmin)
+                    roleSet.add(roles_constant_1.ROLES.PLATFORM_ADMIN);
+                if (m.administeredChurches.length > 0 || m.church?.adminMemberId === m.id) {
+                    roleSet.add(roles_constant_1.ROLES.CHURCH_ADMIN);
+                }
+                if (m.groupMemberships.length > 0)
+                    roleSet.add(roles_constant_1.ROLES.GROUP_ADMIN);
+                return {
+                    ...(0, privacy_util_1.serializeMember)(m, actor),
+                    roles: Array.from(roleSet),
+                };
+            }),
+            meta: (0, pagination_util_1.buildPaginationMeta)(total, page, limit),
+        };
     }
     async getMyProfile(user) {
         const member = await this.prisma.member.findUnique({
@@ -302,6 +384,45 @@ let MembersService = class MembersService {
             }
         }
         return removedGroupIds;
+    }
+    async updateMemberByBranchLeader(memberId, dto, actor) {
+        const target = await this.prisma.member.findFirst({
+            where: { id: memberId, deletedAt: null },
+        });
+        if (!target)
+            throw new common_1.NotFoundException('Member not found');
+        if (!actor.isPlatformAdmin) {
+            const allowedBranchId = actor.administeredChurchIds.length > 0 ? actor.administeredChurchIds[0] : actor.churchId;
+            if (target.churchId !== allowedBranchId) {
+                throw new common_1.ForbiddenException('You can only edit members belonging to your own church');
+            }
+        }
+        const updated = await this.prisma.member.update({
+            where: { id: memberId },
+            data: {
+                ...(dto.firstName !== undefined ? { firstName: dto.firstName } : {}),
+                ...(dto.middleName !== undefined ? { middleName: dto.middleName } : {}),
+                ...(dto.surname !== undefined ? { surname: dto.surname } : {}),
+                ...(dto.bio !== undefined ? { bio: dto.bio } : {}),
+                ...(dto.state !== undefined ? { state: dto.state } : {}),
+                ...(dto.lga !== undefined ? { lga: dto.lga } : {}),
+                ...(dto.residentialLocation !== undefined
+                    ? { residentialLocation: dto.residentialLocation }
+                    : {}),
+                ...(dto.photoUrl !== undefined ? { photoUrl: dto.photoUrl } : {}),
+            },
+            include: { church: true },
+        });
+        await this.prisma.auditLog.create({
+            data: {
+                actorId: actor.id,
+                action: 'member.edited_by_leader',
+                entityType: 'member',
+                entityId: memberId,
+                metadata: { churchId: target.churchId, updatedFields: Object.keys(dto) },
+            },
+        });
+        return (0, privacy_util_1.serializeMember)(updated, actor);
     }
 };
 exports.MembersService = MembersService;

@@ -22,6 +22,7 @@ export declare class PostsService {
             profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
         } | null;
         media: {
+            position: number;
             id: string;
             createdAt: Date;
             updatedAt: Date;
@@ -31,7 +32,6 @@ export declare class PostsService {
             fileName: string;
             mimeType: string;
             sizeBytes: number;
-            position: number;
         }[];
         type: import(".prisma/client").$Enums.PostType;
         churchId: string;
@@ -74,6 +74,7 @@ export declare class PostsService {
                 comments: number;
             };
             media: {
+                position: number;
                 id: string;
                 createdAt: Date;
                 updatedAt: Date;
@@ -83,7 +84,6 @@ export declare class PostsService {
                 fileName: string;
                 mimeType: string;
                 sizeBytes: number;
-                position: number;
             }[];
             type: import(".prisma/client").$Enums.PostType;
             churchId: string;
@@ -156,6 +156,7 @@ export declare class PostsService {
             profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
         } | null;
         media: {
+            position: number;
             id: string;
             createdAt: Date;
             updatedAt: Date;
@@ -165,7 +166,6 @@ export declare class PostsService {
             fileName: string;
             mimeType: string;
             sizeBytes: number;
-            position: number;
         }[];
         type: import(".prisma/client").$Enums.PostType;
         churchId: string;

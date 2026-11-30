@@ -13,8 +13,10 @@ import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { CommunicationModule } from './modules/communication/communication.module';
 import { EventsModule } from './modules/events/events.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { PositionsModule } from './modules/positions/positions.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { PositionPermissionGuard } from './common/guards/position-permission.guard';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { JsonApiInterceptor } from './common/interceptors/json-api.interceptor';
 
@@ -42,11 +44,13 @@ import { JsonApiInterceptor } from './common/interceptors/json-api.interceptor';
     CommunicationModule,
     EventsModule,
     AuditModule,
+    PositionsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PositionPermissionGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_INTERCEPTOR, useClass: JsonApiInterceptor },
   ],

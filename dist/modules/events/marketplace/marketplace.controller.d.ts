@@ -477,15 +477,15 @@ export declare class MarketplaceController {
         createdAt: Date;
         updatedAt: Date;
         body: string;
-        orderId: string;
         senderId: string;
+        orderId: string;
     }[]>;
     postOrderMessage(orderId: string, user: AuthenticatedUser, dto: OrderMessageDto): Promise<{
         id: string;
         createdAt: Date;
         updatedAt: Date;
         body: string;
-        orderId: string;
         senderId: string;
+        orderId: string;
     }>;
 }

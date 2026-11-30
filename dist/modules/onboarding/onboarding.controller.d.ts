@@ -204,4 +204,34 @@ export declare class OnboardingController {
             groupJoinRequestsReleased: any;
         };
     }>;
+    unverifyMember(memberId: string, actor: AuthenticatedUser, dto: ReviewVerificationDto): Promise<{
+        firstName: string;
+        middleName: string | null;
+        surname: string;
+        email: string;
+        phone: string;
+        gender: import(".prisma/client").$Enums.Gender;
+        dateOfBirth: Date;
+        state: string;
+        lga: string;
+        residentialLocation: string;
+        churchId: string;
+        photoUrl: string | null;
+        id: string;
+        verificationState: import(".prisma/client").$Enums.VerificationState;
+        isPlatformAdmin: boolean;
+        bio: string | null;
+        profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+        suspensionReason: string | null;
+        createdAt: Date;
+        updatedAt: Date;
+        deletedAt: Date | null;
+        passwordHash: string;
+        platformVerified: boolean;
+        emailVerifiedAt: Date | null;
+        phoneVerifiedAt: Date | null;
+        deactivatedAt: Date | null;
+        suspendedAt: Date | null;
+        suspendedById: string | null;
+    }>;
 }

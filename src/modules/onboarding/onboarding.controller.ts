@@ -9,8 +9,8 @@ import {
   SubmitVerificationRequestDto,
 } from './dto/verification.dto';
 import { AuthenticatedUser, CurrentUser } from '../../common/decorators/current-user.decorator';
-import { Roles } from '../../common/decorators/roles.decorator';
-import { ROLES } from '../../common/constants/roles.constant';
+import { RequirePermission } from '../../common/decorators/require-permission.decorator';
+import { POSITION_PERMISSIONS } from '../../common/constants/position-permissions.constant';
 import { VerifiedMemberGuard } from '../../common/guards/verified-member.guard';
 import { UuidValidationPipe } from '../../common/pipes/uuid-validation.pipe';
 
@@ -46,17 +46,19 @@ export class OnboardingController {
     return this.onboardingService.acknowledgeRequest(requestId, user, dto);
   }
 
-  @Roles(ROLES.CHURCH_ADMIN, ROLES.PLATFORM_ADMIN)
+  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true })
   @Get('queue')
   @ApiQuery({ name: 'churchId', required: false })
-  @ApiOperation({ summary: 'View verification review queue (VER-03)' })
+  @ApiOperation({ summary: 'View verification review queue (VER-03 — requires members.verify)' })
   getQueue(@CurrentUser() actor: AuthenticatedUser, @Query('churchId') churchId?: string) {
     return this.onboardingService.getVerificationQueue(actor, churchId);
   }
 
-  @Roles(ROLES.CHURCH_ADMIN, ROLES.PLATFORM_ADMIN)
+  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true })
   @Patch('requests/:requestId/approve')
-  @ApiOperation({ summary: 'Approve a verification request and release held content (VER-07)' })
+  @ApiOperation({
+    summary: 'Approve a verification request and release held content (VER-07 — requires members.verify)',
+  })
   approve(
     @Param('requestId', UuidValidationPipe) requestId: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -65,9 +67,11 @@ export class OnboardingController {
     return this.onboardingService.approveRequest(requestId, actor, dto);
   }
 
-  @Roles(ROLES.CHURCH_ADMIN, ROLES.PLATFORM_ADMIN)
+  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true })
   @Patch('requests/:requestId/reject')
-  @ApiOperation({ summary: 'Reject a verification request with a mandatory reason (VER-04)' })
+  @ApiOperation({
+    summary: 'Reject a verification request with a mandatory reason (VER-04 — requires members.verify)',
+  })
   reject(
     @Param('requestId', UuidValidationPipe) requestId: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -76,13 +80,27 @@ export class OnboardingController {
     return this.onboardingService.rejectRequest(requestId, actor, dto);
   }
 
-  @Roles(ROLES.CHURCH_ADMIN, ROLES.PLATFORM_ADMIN)
+  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true })
   @Post('direct-validate')
-  @ApiOperation({ summary: 'Directly validate a member via Church (Pathway C) or Platform (Pathway D) validation' })
+  @ApiOperation({
+    summary:
+      'Directly validate a member via Church (Pathway C) or Platform (Pathway D) validation (requires members.verify)',
+  })
   directValidate(
     @CurrentUser() actor: AuthenticatedUser,
     @Body() dto: DirectValidateMemberDto,
   ) {
     return this.onboardingService.directValidate(actor, dto);
+  }
+
+  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true })
+  @Patch('members/:memberId/unverify')
+  @ApiOperation({ summary: 'Revoke a branch member verification status (requires members.verify)' })
+  unverifyMember(
+    @Param('memberId', UuidValidationPipe) memberId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: ReviewVerificationDto,
+  ) {
+    return this.onboardingService.unverifyMember(memberId, actor, dto);
   }
 }

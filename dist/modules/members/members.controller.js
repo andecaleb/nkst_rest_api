@@ -20,12 +20,17 @@ const member_dto_1 = require("./dto/member.dto");
 const current_user_decorator_1 = require("../../common/decorators/current-user.decorator");
 const public_decorator_1 = require("../../common/decorators/public.decorator");
 const roles_decorator_1 = require("../../common/decorators/roles.decorator");
+const require_permission_decorator_1 = require("../../common/decorators/require-permission.decorator");
 const roles_constant_1 = require("../../common/constants/roles.constant");
+const position_permissions_constant_1 = require("../../common/constants/position-permissions.constant");
 const uuid_validation_pipe_1 = require("../../common/pipes/uuid-validation.pipe");
 let MembersController = class MembersController {
     membersService;
     constructor(membersService) {
         this.membersService = membersService;
+    }
+    listMembers(query, actor) {
+        return this.membersService.listMembers(query, actor);
     }
     getMe(user) {
         return this.membersService.getMyProfile(user);
@@ -48,6 +53,9 @@ let MembersController = class MembersController {
     getMemberProfile(memberId, viewer) {
         return this.membersService.getMemberProfile(memberId, viewer);
     }
+    editMemberByAdmin(memberId, dto, actor) {
+        return this.membersService.updateMemberByBranchLeader(memberId, dto, actor);
+    }
     suspendMember(memberId, dto, user) {
         return this.membersService.suspendMember(memberId, dto, user);
     }
@@ -56,6 +64,19 @@ let MembersController = class MembersController {
     }
 };
 exports.MembersController = MembersController;
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VIEW, { allowPlatformAdmin: true }),
+    (0, common_1.Get)(),
+    (0, swagger_1.ApiOperation)({
+        summary: 'List members scoped by branch permission (Platform Admin sees all; Church Admin / members.view sees own branch)',
+    }),
+    __param(0, (0, common_1.Query)()),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [member_dto_1.FilterMembersDto, Object]),
+    __metadata("design:returntype", void 0)
+], MembersController.prototype, "listMembers", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
     (0, common_1.Get)('me'),
@@ -125,6 +146,18 @@ __decorate([
     __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], MembersController.prototype, "getMemberProfile", null);
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_EDIT, { allowPlatformAdmin: true }),
+    (0, common_1.Patch)(':memberId'),
+    (0, swagger_1.ApiOperation)({ summary: 'Edit a branch member profile (requires members.edit permission)' }),
+    __param(0, (0, common_1.Param)('memberId', uuid_validation_pipe_1.UuidValidationPipe)),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, member_dto_1.UpdateProfileDto, Object]),
+    __metadata("design:returntype", void 0)
+], MembersController.prototype, "editMemberByAdmin", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
     (0, roles_decorator_1.Roles)(roles_constant_1.ROLES.CHURCH_ADMIN, roles_constant_1.ROLES.PLATFORM_ADMIN),

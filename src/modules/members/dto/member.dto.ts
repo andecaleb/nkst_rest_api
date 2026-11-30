@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Gender, ProfileVisibility } from '@prisma/client';
+import { Gender, ProfileVisibility, VerificationState } from '@prisma/client';
 import {
   IsDateString,
   IsEnum,
@@ -9,6 +9,24 @@ import {
   IsUrl,
   IsUUID,
 } from 'class-validator';
+import { PaginationQueryDto } from '../../../common/utils/pagination.util';
+
+export class FilterMembersDto extends PaginationQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  churchId?: string;
+
+  @ApiPropertyOptional({ enum: VerificationState })
+  @IsOptional()
+  @IsEnum(VerificationState)
+  verificationState?: VerificationState;
+}
 
 export class UpdateProfileDto {
   @ApiPropertyOptional()

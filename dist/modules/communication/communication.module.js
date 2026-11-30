@@ -12,14 +12,16 @@ const posts_service_1 = require("./posts.service");
 const posts_controller_1 = require("./posts.controller");
 const announcements_service_1 = require("./announcements.service");
 const announcements_controller_1 = require("./announcements.controller");
+const messages_service_1 = require("./messages.service");
+const messages_controller_1 = require("./messages.controller");
 let CommunicationModule = class CommunicationModule {
 };
 exports.CommunicationModule = CommunicationModule;
 exports.CommunicationModule = CommunicationModule = __decorate([
     (0, common_1.Module)({
-        controllers: [posts_controller_1.PostsController, announcements_controller_1.AnnouncementsController],
-        providers: [posts_service_1.PostsService, announcements_service_1.AnnouncementsService],
-        exports: [posts_service_1.PostsService, announcements_service_1.AnnouncementsService],
+        controllers: [posts_controller_1.PostsController, announcements_controller_1.AnnouncementsController, messages_controller_1.MessagesController],
+        providers: [posts_service_1.PostsService, announcements_service_1.AnnouncementsService, messages_service_1.MessagesService],
+        exports: [posts_service_1.PostsService, announcements_service_1.AnnouncementsService, messages_service_1.MessagesService],
     })
 ], CommunicationModule);
 //# sourceMappingURL=communication.module.js.map

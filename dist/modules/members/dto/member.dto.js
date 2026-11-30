@@ -9,10 +9,35 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SuspendMemberDto = exports.SocialLinkDto = exports.ChangeChurchDto = exports.TogglePrivacyDto = exports.UpdateProfileDto = void 0;
+exports.SuspendMemberDto = exports.SocialLinkDto = exports.ChangeChurchDto = exports.TogglePrivacyDto = exports.UpdateProfileDto = exports.FilterMembersDto = void 0;
 const swagger_1 = require("@nestjs/swagger");
 const client_1 = require("@prisma/client");
 const class_validator_1 = require("class-validator");
+const pagination_util_1 = require("../../../common/utils/pagination.util");
+class FilterMembersDto extends pagination_util_1.PaginationQueryDto {
+    search;
+    churchId;
+    verificationState;
+}
+exports.FilterMembersDto = FilterMembersDto;
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], FilterMembersDto.prototype, "search", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsUUID)(),
+    __metadata("design:type", String)
+], FilterMembersDto.prototype, "churchId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ enum: client_1.VerificationState }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(client_1.VerificationState),
+    __metadata("design:type", String)
+], FilterMembersDto.prototype, "verificationState", void 0);
 class UpdateProfileDto {
     firstName;
     middleName;

@@ -1,9 +1,11 @@
 import { PrismaService } from '../../database/prisma.service';
 import { AcknowledgeMemberDto, DirectValidateMemberDto, RejectVerificationDto, ReviewVerificationDto, SubmitVerificationRequestDto } from './dto/verification.dto';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { AuthorizationService } from '../positions/authorization.service';
 export declare class OnboardingService {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly authorizationService?;
+    constructor(prisma: PrismaService, authorizationService?: AuthorizationService | undefined);
     getMyVerificationStatus(user: AuthenticatedUser): Promise<{
         member: {
             churchId: string;
@@ -205,5 +207,35 @@ export declare class OnboardingService {
         };
     }>;
     private releaseHeldContentTx;
+    unverifyMember(memberId: string, actor: AuthenticatedUser, dto: ReviewVerificationDto): Promise<{
+        firstName: string;
+        middleName: string | null;
+        surname: string;
+        email: string;
+        phone: string;
+        gender: import(".prisma/client").$Enums.Gender;
+        dateOfBirth: Date;
+        state: string;
+        lga: string;
+        residentialLocation: string;
+        churchId: string;
+        photoUrl: string | null;
+        id: string;
+        verificationState: import(".prisma/client").$Enums.VerificationState;
+        isPlatformAdmin: boolean;
+        bio: string | null;
+        profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+        suspensionReason: string | null;
+        createdAt: Date;
+        updatedAt: Date;
+        deletedAt: Date | null;
+        passwordHash: string;
+        platformVerified: boolean;
+        emailVerifiedAt: Date | null;
+        phoneVerifiedAt: Date | null;
+        deactivatedAt: Date | null;
+        suspendedAt: Date | null;
+        suspendedById: string | null;
+    }>;
     private assertCanReviewChurch;
 }
