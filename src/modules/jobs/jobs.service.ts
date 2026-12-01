@@ -428,7 +428,7 @@ export class JobsService {
       data: {
         listingType: JobListingType.MEMBER_POSTING,
         status: JobListingStatus.PENDING_REVIEW,
-        audience: JobAudience.CHURCH_ONLY,
+        audience: (dto as { audience?: JobAudience }).audience ?? JobAudience.CHURCH_ONLY,
         churchId: actor.churchId,
         title: dto.title.trim(),
         organization: dto.organization.trim(),
@@ -503,12 +503,7 @@ export class JobsService {
       if (!(await this.hasPermission(actor, POSITION_PERMISSIONS.JOBS_MANAGE, targetChurchId))) {
         throw new ForbiddenException('Missing permission to create vacancies.');
       }
-      if (requestedAudience === JobAudience.ENTIRE_NKST) {
-        throw new ForbiddenException(
-          'Only HQ Platform Administrators can publish vacancies to the entire NKST community.',
-        );
-      }
-    } else if (requestedAudience === JobAudience.CHURCH_ONLY && !targetChurchId) {
+    } else if (!targetChurchId) {
       targetChurchId = actor.churchId;
     }
 
@@ -548,8 +543,7 @@ export class JobsService {
         listingType: JobListingType.ADMIN_VACANCY,
         status: initialStatus,
         audience: requestedAudience,
-        churchId:
-          requestedAudience === JobAudience.CHURCH_ONLY ? targetChurchId : null,
+        churchId: targetChurchId,
         title: dto.title.trim(),
         organization: dto.organization.trim(),
         industryId: dto.industryId,
@@ -799,15 +793,6 @@ export class JobsService {
       await this.assertCanManage(actor, existing.churchId);
     }
 
-    if (
-      dto.audience === JobAudience.ENTIRE_NKST &&
-      !actor.isPlatformAdmin
-    ) {
-      throw new ForbiddenException(
-        'Only HQ Platform Administrators can set audience to Entire NKST.',
-      );
-    }
-
     const nextState = dto.state !== undefined ? dto.state : existing.state;
     const nextLga = dto.lga !== undefined ? dto.lga : existing.lga;
     const nextStreet =
@@ -900,10 +885,7 @@ export class JobsService {
                 : undefined,
           ...(contactPatch ?? {}),
           audience: dto.audience,
-          churchId:
-            dto.audience === JobAudience.ENTIRE_NKST
-              ? null
-              : dto.churchId ?? existing.churchId,
+          churchId: dto.churchId ?? existing.churchId,
           status:
             isSubmitterEditable &&
             existing.status === JobListingStatus.NEEDS_INFORMATION
@@ -937,15 +919,6 @@ export class JobsService {
     }
 
     await this.assertCanReview(actor, existing.churchId);
-
-    if (
-      dto.audience === JobAudience.ENTIRE_NKST &&
-      !actor.isPlatformAdmin
-    ) {
-      throw new ForbiddenException(
-        'Only HQ Platform Administrators can set audience to Entire NKST.',
-      );
-    }
 
     if (
       (dto.action === 'REJECT' || dto.action === 'REQUEST_INFORMATION') &&
@@ -984,10 +957,7 @@ export class JobsService {
       data: {
         status: nextStatus,
         audience: dto.audience ?? existing.audience,
-        churchId:
-          (dto.audience ?? existing.audience) === JobAudience.ENTIRE_NKST
-            ? null
-            : dto.churchId ?? existing.churchId,
+        churchId: dto.churchId ?? existing.churchId,
         reviewNotes: dto.reviewNotes?.trim() || existing.reviewNotes,
         reviewedById: actor.id,
         reviewedAt: now,
@@ -1044,11 +1014,6 @@ export class JobsService {
     await this.assertCanManage(actor, existing.churchId);
 
     const nextAudience = dto.audience ?? existing.audience;
-    if (nextAudience === JobAudience.ENTIRE_NKST && !actor.isPlatformAdmin) {
-      throw new ForbiddenException(
-        'Only HQ Platform Administrators can publish vacancies to the entire NKST community.',
-      );
-    }
 
     if (!existing.title?.trim() || !existing.organization?.trim() || !existing.description?.trim()) {
       throw new BadRequestException(
@@ -1076,10 +1041,7 @@ export class JobsService {
       data: {
         status: JobListingStatus.PUBLISHED,
         audience: nextAudience,
-        churchId:
-          nextAudience === JobAudience.ENTIRE_NKST
-            ? null
-            : dto.churchId ?? existing.churchId,
+        churchId: dto.churchId ?? existing.churchId,
         publishedById: actor.id,
         publishedAt: new Date(),
       },

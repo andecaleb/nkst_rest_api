@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-export type SupportedVideoProvider = 'youtube' | 'dailymotion';
+export type SupportedVideoProvider = string;
 
 export interface ParsedVideoLink {
   provider: SupportedVideoProvider;
@@ -93,7 +93,60 @@ export function parseAndValidateVideoUrl(rawUrl: string): ParsedVideoLink {
     };
   }
 
-  throw new BadRequestException(
-    'Unsupported video provider. Only YouTube and Dailymotion URLs are currently supported.',
-  );
+  // Vimeo
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    const maybeId = segments[segments.length - 1] || '';
+    if (/^\d+$/.test(maybeId)) {
+      return {
+        provider: 'vimeo',
+        providerMediaId: maybeId,
+        canonicalUrl: `https://vimeo.com/${maybeId}`,
+        embedUrl: `https://player.vimeo.com/video/${maybeId}`,
+        thumbnailUrl: '',
+      };
+    }
+  }
+
+  // Facebook Video
+  if (
+    host === 'facebook.com' ||
+    host === 'm.facebook.com' ||
+    host === 'web.facebook.com' ||
+    host === 'fb.watch'
+  ) {
+    const canonicalUrl = parsed.toString();
+    const embedUrl = parsed.pathname.startsWith('/plugins/video.php')
+      ? canonicalUrl
+      : `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(canonicalUrl)}&show_text=false`;
+    return {
+      provider: 'facebook',
+      providerMediaId: parsed.pathname.replace(/^\/+/, '') || 'video',
+      canonicalUrl,
+      embedUrl,
+      thumbnailUrl: '',
+    };
+  }
+
+  // Twitter / X Video
+  if (host === 'twitter.com' || host === 'x.com' || host === 'mobile.twitter.com') {
+    const canonicalUrl = parsed.toString();
+    return {
+      provider: 'twitter',
+      providerMediaId: parsed.pathname.replace(/^\/+/, '') || 'status',
+      canonicalUrl,
+      embedUrl: `https://twitframe.com/show?url=${encodeURIComponent(canonicalUrl)}`,
+      thumbnailUrl: '',
+    };
+  }
+
+  // Any other valid http(s) video / embed URL
+  const canonicalUrl = parsed.toString();
+  return {
+    provider: host,
+    providerMediaId: parsed.pathname.replace(/^\/+/, '') || host,
+    canonicalUrl,
+    embedUrl: canonicalUrl,
+    thumbnailUrl: '',
+  };
 }

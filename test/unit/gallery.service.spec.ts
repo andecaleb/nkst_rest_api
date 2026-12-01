@@ -80,7 +80,7 @@ describe('Media Gallery (Unit)', () => {
   });
 
   describe('parseAndValidateVideoUrl', () => {
-    it('accepts YouTube and Dailymotion URLs and normalizes embed/thumbnail URLs', () => {
+    it('accepts YouTube, Dailymotion, Facebook, Twitter/X, Vimeo, and generic https video embed URLs', () => {
       const yt = parseAndValidateVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
       expect(yt.provider).toBe('youtube');
       expect(yt.providerMediaId).toBe('dQw4w9WgXcQ');
@@ -94,14 +94,30 @@ describe('Media Gallery (Unit)', () => {
       expect(dm.provider).toBe('dailymotion');
       expect(dm.providerMediaId).toBe('x8abc12');
       expect(dm.embedUrl).toBe('https://www.dailymotion.com/embed/video/x8abc12');
+
+      const fb = parseAndValidateVideoUrl('https://www.facebook.com/watch/?v=1234567890');
+      expect(fb.provider).toBe('facebook');
+      expect(fb.embedUrl).toContain('facebook.com/plugins/video.php');
+
+      const xVid = parseAndValidateVideoUrl('https://x.com/nkst/status/123456789');
+      expect(xVid.provider).toBe('twitter');
+      expect(xVid.embedUrl).toContain('twitframe.com/show');
+
+      const generic = parseAndValidateVideoUrl('https://player.vimeo.com/video/987654321');
+      expect(generic.provider).toBe('vimeo');
+      expect(generic.embedUrl).toBe('https://player.vimeo.com/video/987654321');
+
+      const custom = parseAndValidateVideoUrl('https://streamable.com/e/abc123');
+      expect(custom.provider).toBe('streamable.com');
+      expect(custom.embedUrl).toBe('https://streamable.com/e/abc123');
     });
 
-    it('rejects raw HTML, javascript URIs, and non-allowlisted hosts', () => {
+    it('rejects raw HTML and unsafe non-http(s) URIs', () => {
       expect(() => parseAndValidateVideoUrl('<iframe src="https://evil.com"></iframe>')).toThrow(
         BadRequestException,
       );
       expect(() => parseAndValidateVideoUrl('javascript:alert(1)')).toThrow(BadRequestException);
-      expect(() => parseAndValidateVideoUrl('https://vimeo.com/123456')).toThrow(
+      expect(() => parseAndValidateVideoUrl('data:text/html,<script>alert(1)</script>')).toThrow(
         BadRequestException,
       );
     });

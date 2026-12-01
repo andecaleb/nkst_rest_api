@@ -160,32 +160,34 @@ describe('JobsService (Unit & Security)', () => {
     expect(created.hasContactPerson).toBe(false);
   });
 
-  it('prevents a Church Admin from publishing an ENTIRE_NKST vacancy or reviewing another church listing', async () => {
+  it('allows a Church Admin to publish an ENTIRE_NKST vacancy for their own church while blocking other church reviews', async () => {
     const prisma = makeMockPrisma();
     const service = new JobsService(prisma);
     const churchAdmin = makeActor({
       roles: ['CHURCH_ADMIN'],
+      churchId: 'church-ikorodu',
       administeredChurchIds: ['church-ikorodu'],
     });
 
-    await expect(
-      service.createAdminVacancy(
-        {
-          title: 'Pastor',
-          organization: 'NKST',
-          industryId: 'ind-1',
-          description: 'Church leadership role.',
-          audience: JobAudience.ENTIRE_NKST,
-          applicationMethods: [
-            {
-              methodType: JobApplicationMethodType.OTHER_INSTRUCTIONS,
-              instructions: 'Apply in person.',
-            },
-          ],
-        },
-        churchAdmin,
-      ),
-    ).rejects.toThrow(ForbiddenException);
+    const created = await service.createAdminVacancy(
+      {
+        title: 'Pastor',
+        organization: 'NKST',
+        industryId: 'ind-1',
+        description: 'Church leadership role.',
+        audience: JobAudience.ENTIRE_NKST,
+        applicationMethods: [
+          {
+            methodType: JobApplicationMethodType.OTHER_INSTRUCTIONS,
+            instructions: 'Apply in person.',
+          },
+        ],
+      },
+      churchAdmin,
+    );
+
+    expect(created.audience).toBe(JobAudience.ENTIRE_NKST);
+    expect(created.churchId).toBe('church-ikorodu');
 
     prisma.jobListing.findUnique.mockResolvedValueOnce({
       id: 'job-other',
