@@ -349,6 +349,49 @@ enum EmploymentType {
   VOLUNTEER
 }
 
+enum AlbumType {
+  OFFICIAL
+  MEMBER
+}
+
+enum AlbumCreatorType {
+  MEMBER
+  ADMIN
+  SUPERADMIN
+}
+
+enum AlbumStatus {
+  ACTIVE
+  UNDER_REVIEW
+  BLOCKED
+  REJECTED
+}
+
+enum MediaItemType {
+  IMAGE
+  VIDEO
+}
+
+enum MediaVerificationStatus {
+  VERIFIED
+  UNVERIFIED
+}
+
+enum MediaReportCategory {
+  VIOLATES_PRINCIPLES
+  INAPPROPRIATE
+  MISREPRESENTATION
+  COPYRIGHT
+  SAFEGUARDING
+  OTHER
+}
+
+enum MediaReportStatus {
+  OPEN
+  DISMISSED
+  RESOLVED
+}
+
 // ============================================================================
 // 01 — ROLES & PERMISSIONS (Functional RBAC)
 // ============================================================================
@@ -436,6 +479,8 @@ model Church {
   adminMember          Member?               @relation("ChurchAdmin", fields: [adminMemberId], references: [id], onDelete: SetNull)
   members              Member[]              @relation("ChurchMembers")
   gallery              Gallery?
+  albums               Album[]
+  mediaReports         MediaReport[]
   posts                Post[]                @relation("PostAuthorChurch")
   audiencePosts        Post[]                @relation("PostAudienceChurch")
   groups               Group[]
@@ -512,7 +557,16 @@ model Member {
   groupJoinRequests      GroupJoinRequest[]      @relation("JoinRequester")
   groupJoinDecisions     GroupJoinRequest[]      @relation("JoinDecider")
   groupInvitationsSent   GroupJoinRequest[]      @relation("JoinInviter")
-  photosUploaded         Photo[]
+  photosUploaded         Photo[]                 @relation("PhotoUploader")
+  photosApproved         Photo[]                 @relation("PhotoApprover")
+  photosRejected         Photo[]                 @relation("PhotoRejecter")
+  photosVerified         Photo[]                 @relation("PhotoVerifier")
+  albumsOwned            Album[]                 @relation("AlbumOwner")
+  albumsCreated          Album[]                 @relation("AlbumCreator")
+  albumStatusChanges     Album[]                 @relation("AlbumStatusChanger")
+  mediaModerationLogs    MediaModerationLog[]
+  mediaReportsFiled      MediaReport[]           @relation("MediaReportReporter")
+  mediaReportsResolved   MediaReport[]           @relation("MediaReportResolver")
   resourcesOwned         Resource[]              @relation("ResourceOwner")
   resourcesReviewed      Resource[]              @relation("ResourceReviewer")
   sellerAccesses         SellerAccess[]          @relation("SellerMember")
@@ -872,49 +926,130 @@ model Gallery {
 }
 
 model Album {
-  id           String    @id @default(uuid())
-  galleryId    String    @map("gallery_id")
-  title        String
-  description  String?
-  coverPhotoId String?   @map("cover_photo_id")
-  eventName    String?   @map("event_name")
-  eventDate    DateTime? @map("event_date")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
-  deletedAt    DateTime? @map("deleted_at")
+  id                String           @id @default(uuid())
+  galleryId         String           @map("gallery_id")
+  churchId          String?          @map("church_id")
+  ownerMemberId     String?          @map("owner_member_id")
+  createdById       String?          @map("created_by_id")
+  creatorType       AlbumCreatorType @default(ADMIN) @map("creator_type")
+  albumType         AlbumType        @default(OFFICIAL) @map("album_type")
+  status            AlbumStatus      @default(ACTIVE)
+  statusReason      String?          @map("status_reason")
+  statusChangedById String?          @map("status_changed_by_id")
+  statusChangedAt   DateTime?        @map("status_changed_at")
+  title             String
+  description       String?
+  coverPhotoId      String?          @map("cover_photo_id")
+  eventName         String?          @map("event_name")
+  eventDate         DateTime?        @map("event_date")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+  deletedAt         DateTime?        @map("deleted_at")
 
-  gallery Gallery @relation(fields: [galleryId], references: [id], onDelete: Cascade)
-  photos  Photo[]
+  gallery         Gallery              @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+  church          Church?              @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  ownerMember     Member?              @relation("AlbumOwner", fields: [ownerMemberId], references: [id], onDelete: SetNull)
+  createdBy       Member?              @relation("AlbumCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  statusChangedBy Member?              @relation("AlbumStatusChanger", fields: [statusChangedById], references: [id], onDelete: SetNull)
+  photos          Photo[]
+  reports         MediaReport[]
+  moderationLogs  MediaModerationLog[]
 
+  @@unique([churchId, ownerMemberId])
   @@index([galleryId])
+  @@index([churchId, status, albumType])
+  @@index([ownerMemberId])
   @@map("albums")
 }
 
 model Photo {
-  id                       String        @id @default(uuid())
-  albumId                  String?       @map("album_id")
-  churchId                 String        @map("church_id")
-  uploaderId               String        @map("uploader_id")
-  fileUrl                  String        @map("file_url")
+  id                       String                  @id @default(uuid())
+  albumId                  String?                 @map("album_id")
+  churchId                 String                  @map("church_id")
+  uploaderId               String                  @map("uploader_id")
+  mediaType                MediaItemType           @default(IMAGE) @map("media_type")
+  fileUrl                  String                  @map("file_url")
+  originalFileKey          String?                 @map("original_file_key")
+  processedFileKey         String?                 @map("processed_file_key")
+  thumbnailFileKey         String?                 @map("thumbnail_file_key")
+  externalUrl              String?                 @map("external_url")
+  provider                 String?
+  providerMediaId          String?                 @map("provider_media_id")
   caption                  String?
-  category                 PhotoCategory @default(other)
-  eventName                String?       @map("event_name")
-  hasMinors                Boolean       @default(false) @map("has_minors")
-  consentConfirmed         Boolean       @default(false) @map("consent_confirmed")
-  parentalConsentConfirmed Boolean       @default(false) @map("parental_consent_confirmed")
-  status                   PhotoStatus   @default(pending_review)
-  rejectionReason          String?       @map("rejection_reason")
-  createdAt                DateTime      @default(now()) @map("created_at")
-  updatedAt                DateTime      @updatedAt @map("updated_at")
-  deletedAt                DateTime?     @map("deleted_at")
+  category                 PhotoCategory           @default(other)
+  eventName                String?                 @map("event_name")
+  hasMinors                Boolean                 @default(false) @map("has_minors")
+  consentConfirmed         Boolean                 @default(false) @map("consent_confirmed")
+  parentalConsentConfirmed Boolean                 @default(false) @map("parental_consent_confirmed")
+  status                   PhotoStatus             @default(pending_review)
+  verificationStatus       MediaVerificationStatus @default(UNVERIFIED) @map("verification_status")
+  rejectionReason          String?                 @map("rejection_reason")
+  approvedById             String?                 @map("approved_by_id")
+  approvedAt               DateTime?               @map("approved_at")
+  rejectedById             String?                 @map("rejected_by_id")
+  rejectedAt               DateTime?               @map("rejected_at")
+  verifiedById             String?                 @map("verified_by_id")
+  verifiedAt               DateTime?               @map("verified_at")
+  createdAt                DateTime                @default(now()) @map("created_at")
+  updatedAt                DateTime                @updatedAt @map("updated_at")
+  deletedAt                DateTime?               @map("deleted_at")
 
-  album    Album? @relation(fields: [albumId], references: [id], onDelete: SetNull)
-  church   Church @relation(fields: [churchId], references: [id])
-  uploader Member @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  album          Album?               @relation(fields: [albumId], references: [id], onDelete: SetNull)
+  church         Church               @relation(fields: [churchId], references: [id])
+  uploader       Member               @relation("PhotoUploader", fields: [uploaderId], references: [id], onDelete: Cascade)
+  approvedBy     Member?              @relation("PhotoApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  rejectedBy     Member?              @relation("PhotoRejecter", fields: [rejectedById], references: [id], onDelete: SetNull)
+  verifiedBy     Member?              @relation("PhotoVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  moderationLogs MediaModerationLog[]
 
   @@index([churchId, status, category])
-  @@index([albumId])
+  @@index([albumId, status, verificationStatus])
+  @@index([uploaderId])
   @@map("photos")
+}
+
+model MediaModerationLog {
+  id            String   @id @default(uuid())
+  albumId       String?  @map("album_id")
+  photoId       String?  @map("photo_id")
+  actorId       String   @map("actor_id")
+  action        String
+  previousValue String?  @map("previous_value")
+  newValue      String?  @map("new_value")
+  reason        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  album Album? @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  photo Photo? @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  actor Member @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([albumId])
+  @@index([photoId])
+  @@map("media_moderation_logs")
+}
+
+model MediaReport {
+  id           String              @id @default(uuid())
+  albumId      String              @map("album_id")
+  churchId     String              @map("church_id")
+  reportedById String              @map("reported_by_id")
+  category     MediaReportCategory
+  description  String
+  details      String?
+  status       MediaReportStatus   @default(OPEN)
+  resolvedById String?             @map("resolved_by_id")
+  resolution   String?
+  createdAt    DateTime            @default(now()) @map("created_at")
+  resolvedAt   DateTime?           @map("resolved_at")
+
+  album      Album   @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  church     Church  @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  reportedBy Member  @relation("MediaReportReporter", fields: [reportedById], references: [id], onDelete: Cascade)
+  resolvedBy Member? @relation("MediaReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, churchId])
+  @@index([albumId])
+  @@map("media_reports")
 }
 
 // ============================================================================

@@ -1,37 +1,245 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UploadedFiles,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiConsumes,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { PhotoCategory } from '@prisma/client';
+import type { Response } from 'express';
 import { GalleryService } from './gallery.service';
-import { CreateAlbumDto, ReviewPhotoDto, UploadPhotoDto } from './gallery.dto';
+import {
+  AddVideoLinkDto,
+  BulkApproveAlbumPendingDto,
+  BulkMediaModerationDto,
+  CreateAlbumDto,
+  CreateMediaReportDto,
+  FilterAdminAlbumsDto,
+  FilterMediaReportsDto,
+  ResolveMediaReportDto,
+  ReviewPhotoDto,
+  UpdateAlbumDto,
+  UpdateAlbumStatusDto,
+  UploadPhotoDto,
+  VerifyMediaDto,
+} from './gallery.dto';
 import { Public } from '../../../common/decorators/public.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { ROLES } from '../../../common/constants/roles.constant';
-import { AuthenticatedUser, CurrentUser } from '../../../common/decorators/current-user.decorator';
+import {
+  AuthenticatedUser,
+  CurrentUser,
+} from '../../../common/decorators/current-user.decorator';
 import { NotSuspendedGuard } from '../../../common/guards/not-suspended.guard';
 import { UuidValidationPipe } from '../../../common/pipes/uuid-validation.pipe';
+import { MAX_IMAGE_BYTES } from './media-processor.util';
 
-@ApiTags('07 — Church Galleries')
+@ApiTags('07 — Media Gallery')
 @Controller('gallery')
 export class GalleryController {
   constructor(private readonly galleryService: GalleryService) {}
 
   @Public()
   @Get('churches/:churchId/albums')
-  @ApiOperation({ summary: 'List albums in a church gallery (GAL-01)' })
+  @ApiOperation({ summary: 'List active public albums in a church gallery' })
   listAlbums(@Param('churchId', UuidValidationPipe) churchId: string) {
     return this.galleryService.listAlbums(churchId);
   }
 
   @ApiBearerAuth()
-  @Roles(ROLES.CHURCH_ADMIN, ROLES.PLATFORM_ADMIN)
   @Post('churches/:churchId/albums')
-  @ApiOperation({ summary: 'Create a gallery album (Church Admin — GAL-02)' })
+  @ApiOperation({ summary: 'Create an official church album' })
   createAlbum(
     @Param('churchId', UuidValidationPipe) churchId: string,
     @CurrentUser() actor: AuthenticatedUser,
     @Body() dto: CreateAlbumDto,
   ) {
     return this.galleryService.createAlbum(churchId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @Get('admin/albums')
+  @ApiOperation({
+    summary: 'List albums for Media Gallery admin with server-side pagination, search, filters, and sorting',
+  })
+  listAdminAlbums(
+    @Query() query: FilterAdminAlbumsDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.galleryService.listAdminAlbums(query, actor);
+  }
+
+  @ApiBearerAuth()
+  @Get('admin/albums/:albumId')
+  @ApiOperation({ summary: 'Get full album detail, media items, logs, and reports for moderation' })
+  getAdminAlbumDetail(
+    @Param('albumId', UuidValidationPipe) albumId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.galleryService.getAdminAlbumDetail(albumId, actor);
+  }
+
+  @ApiBearerAuth()
+  @Patch('admin/albums/:albumId')
+  @ApiOperation({ summary: 'Update album metadata' })
+  updateAlbum(
+    @Param('albumId', UuidValidationPipe) albumId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: UpdateAlbumDto,
+  ) {
+    return this.galleryService.updateAlbum(albumId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @Delete('admin/albums/:albumId')
+  @ApiOperation({ summary: 'Soft-delete an album' })
+  deleteAlbum(
+    @Param('albumId', UuidValidationPipe) albumId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.galleryService.deleteAlbum(albumId, actor);
+  }
+
+  @ApiBearerAuth()
+  @Patch('admin/albums/:albumId/status')
+  @ApiOperation({ summary: 'Change album-level status (ACTIVE, UNDER_REVIEW, BLOCKED, REJECTED)' })
+  updateAlbumStatus(
+    @Param('albumId', UuidValidationPipe) albumId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: UpdateAlbumStatusDto,
+  ) {
+    return this.galleryService.updateAlbumStatus(albumId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(NotSuspendedGuard)
+  @Get('me/personal-album')
+  @ApiOperation({ summary: 'Idempotently provision or retrieve member personal album and quota' })
+  getMyPersonalAlbum(@CurrentUser() user: AuthenticatedUser) {
+    return this.galleryService.getOrCreatePersonalAlbum(user);
+  }
+
+  @ApiBearerAuth()
+  @Get('me/media')
+  @ApiOperation({ summary: 'List member own submitted media and statuses' })
+  listMyMedia(@CurrentUser() user: AuthenticatedUser) {
+    return this.galleryService.listMyMedia(user);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(NotSuspendedGuard)
+  @Post('albums/:albumId/photos/upload')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FilesInterceptor('files', 20, {
+      limits: { fileSize: MAX_IMAGE_BYTES },
+    }),
+  )
+  @ApiOperation({ summary: 'Upload one or multiple images into an album (processed to 800x600)' })
+  uploadImagesToAlbum(
+    @Param('albumId', UuidValidationPipe) albumId: string,
+    @UploadedFiles() files: Array<{ originalname: string; mimetype: string; buffer: Buffer }>,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() body: any,
+  ) {
+    return this.galleryService.uploadImagesToAlbum(albumId, files, actor, {
+      caption: body?.caption,
+      category: body?.category,
+      eventName: body?.eventName,
+      hasMinors: body?.hasMinors === 'true' || body?.hasMinors === true,
+      consentConfirmed:
+        body?.consentConfirmed === undefined
+          ? true
+          : body?.consentConfirmed === 'true' || body?.consentConfirmed === true,
+      parentalConsentConfirmed:
+        body?.parentalConsentConfirmed === 'true' || body?.parentalConsentConfirmed === true,
+    });
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(NotSuspendedGuard)
+  @Post('me/photos/upload')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FilesInterceptor('files', 20, {
+      limits: { fileSize: MAX_IMAGE_BYTES },
+    }),
+  )
+  @ApiOperation({ summary: 'Member uploads images to their personal album (20-image limit)' })
+  uploadImagesToPersonalAlbum(
+    @UploadedFiles() files: Array<{ originalname: string; mimetype: string; buffer: Buffer }>,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() body: any,
+  ) {
+    return this.galleryService.uploadImagesToAlbum(null, files, actor, {
+      caption: body?.caption,
+      category: body?.category,
+      eventName: body?.eventName,
+      hasMinors: body?.hasMinors === 'true' || body?.hasMinors === true,
+      consentConfirmed:
+        body?.consentConfirmed === 'true' || body?.consentConfirmed === true,
+      parentalConsentConfirmed:
+        body?.parentalConsentConfirmed === 'true' || body?.parentalConsentConfirmed === true,
+    });
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(NotSuspendedGuard)
+  @Post('albums/:albumId/videos')
+  @ApiOperation({ summary: 'Add a validated YouTube or Dailymotion video link to an album' })
+  addVideoToAlbum(
+    @Param('albumId', UuidValidationPipe) albumId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: AddVideoLinkDto,
+  ) {
+    return this.galleryService.addVideoLink(albumId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(NotSuspendedGuard)
+  @Post('me/videos')
+  @ApiOperation({ summary: 'Member adds a validated video link to their personal album' })
+  addVideoToPersonalAlbum(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: AddVideoLinkDto,
+  ) {
+    return this.galleryService.addVideoLink(null, actor, dto);
+  }
+
+  @Public()
+  @Public()
+  @Get('media/:photoId/file')
+  @ApiOperation({ summary: 'Controlled media file endpoint enforcing centralized visibility policy' })
+  async serveMediaFile(
+    @Param('photoId', UuidValidationPipe) photoId: string,
+    @Query('variant') variant: 'processed' | 'thumbnail' | 'original' = 'processed',
+    @Res() res: Response,
+    @CurrentUser() viewer?: AuthenticatedUser,
+  ) {
+    const filePath = await this.galleryService.getAuthorizedMediaFilePath(
+      photoId,
+      variant,
+      viewer,
+    );
+    if (filePath.endsWith('.avif')) {
+      res.type('image/avif');
+    }
+    return res.sendFile(filePath);
   }
 
   @Public()
@@ -41,7 +249,7 @@ export class GalleryController {
   @ApiQuery({ name: 'albumId', required: false })
   @ApiQuery({ name: 'eventName', required: false })
   @ApiQuery({ name: 'uploaderId', required: false })
-  @ApiOperation({ summary: 'Browse approved photos across all churches or one church (GAL-06, GAL-07)' })
+  @ApiOperation({ summary: 'Browse publicly visible approved & verified media' })
   listPhotos(
     @Query('churchId') churchId?: string,
     @Query('category') category?: PhotoCategory,
@@ -59,28 +267,102 @@ export class GalleryController {
   @ApiBearerAuth()
   @UseGuards(NotSuspendedGuard)
   @Post('photos')
-  @ApiOperation({ summary: 'Upload photo with consent & minors safeguarding flags (GAL-03, GAL-11, GAL-12)' })
+  @ApiOperation({ summary: 'Legacy JSON photo submission endpoint' })
   uploadPhoto(@CurrentUser() user: AuthenticatedUser, @Body() dto: UploadPhotoDto) {
     return this.galleryService.uploadPhoto(user, dto);
   }
 
   @ApiBearerAuth()
-  @Roles(ROLES.CHURCH_ADMIN, ROLES.PLATFORM_ADMIN)
   @Get('review-queue')
-  @ApiOperation({ summary: 'View photo review queue with minors safeguarding flag (GAL-04, GAL-12)' })
+  @ApiOperation({ summary: 'View Media Gallery review queue' })
   getReviewQueue(@CurrentUser() actor: AuthenticatedUser) {
     return this.galleryService.getReviewQueue(actor);
   }
 
   @ApiBearerAuth()
-  @Roles(ROLES.CHURCH_ADMIN, ROLES.PLATFORM_ADMIN)
   @Patch('photos/:photoId/review')
-  @ApiOperation({ summary: 'Approve, reject, or move a gallery photo (Church Admin — GAL-04)' })
+  @ApiOperation({ summary: 'Approve, reject, or move a media item' })
   reviewPhoto(
     @Param('photoId', UuidValidationPipe) photoId: string,
     @CurrentUser() actor: AuthenticatedUser,
     @Body() dto: ReviewPhotoDto,
   ) {
     return this.galleryService.reviewPhoto(photoId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @Patch('photos/:photoId/verify')
+  @ApiOperation({ summary: 'Verify or unverify a media item independently of moderation' })
+  verifyMedia(
+    @Param('photoId', UuidValidationPipe) photoId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: VerifyMediaDto,
+  ) {
+    return this.galleryService.verifyMedia(photoId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @Delete('photos/:photoId')
+  @ApiOperation({ summary: 'Soft-delete a media item' })
+  deleteMedia(
+    @Param('photoId', UuidValidationPipe) photoId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.galleryService.deleteMedia(photoId, actor);
+  }
+
+  @ApiBearerAuth()
+  @Post('admin/media/bulk')
+  @ApiOperation({ summary: 'Bulk approve or reject selected media items' })
+  bulkModerateMedia(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: BulkMediaModerationDto,
+  ) {
+    return this.galleryService.bulkModerateMedia(actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @Post('admin/albums/:albumId/approve-pending')
+  @ApiOperation({ summary: 'Bulk approve all eligible pending media items in an album' })
+  bulkApproveAlbumPending(
+    @Param('albumId', UuidValidationPipe) albumId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: BulkApproveAlbumPendingDto,
+  ) {
+    return this.galleryService.bulkApproveAlbumPending(albumId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @Post('albums/:albumId/report')
+  @ApiOperation({ summary: 'Report an album to Superadmin' })
+  reportAlbumToSuperadmin(
+    @Param('albumId', UuidValidationPipe) albumId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: CreateMediaReportDto,
+  ) {
+    return this.galleryService.reportAlbumToSuperadmin(albumId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.PLATFORM_ADMIN)
+  @Get('superadmin/reports')
+  @ApiOperation({ summary: 'List album reports escalated to Superadmin' })
+  listSuperadminReports(
+    @Query() query: FilterMediaReportsDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.galleryService.listSuperadminReports(query, actor);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.PLATFORM_ADMIN)
+  @Patch('superadmin/reports/:reportId')
+  @ApiOperation({ summary: 'Dismiss or resolve an album report (Superadmin only)' })
+  resolveSuperadminReport(
+    @Param('reportId', UuidValidationPipe) reportId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: ResolveMediaReportDto,
+  ) {
+    return this.galleryService.resolveSuperadminReport(reportId, actor, dto);
   }
 }

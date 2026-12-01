@@ -5,6 +5,7 @@ export const POSITION_PERMISSIONS = {
   POSITIONS_ASSIGN: 'positions.assign',
   JOBS_REVIEW: 'jobs.review',
   JOBS_MANAGE: 'jobs.manage',
+  MEDIA_GALLERY_MODERATE: 'media_gallery.moderate',
   BRANCH_SUPER_ADMIN: 'branch.super_admin',
 } as const;
 
@@ -49,6 +50,11 @@ export const POSITION_PERMISSION_CATALOG: readonly PermissionCatalogItem[] = [
     key: POSITION_PERMISSIONS.JOBS_MANAGE,
     label: 'Manage Vacancies & Publication',
     description: 'Create admin vacancies, edit listings, and publish or archive job opportunities within this church.',
+  },
+  {
+    key: POSITION_PERMISSIONS.MEDIA_GALLERY_MODERATE,
+    label: 'Manage Media Gallery',
+    description: 'Create church albums, upload media, approve/reject or verify/unverify media, and report albums within this church.',
   },
   {
     key: POSITION_PERMISSIONS.BRANCH_SUPER_ADMIN,
