@@ -22,6 +22,7 @@ import {
   CreateCommentDto,
   CreatePostDto,
   CreateReportDto,
+  FilterAdminPostsDto,
   FilterFeedDto,
   HandleReportDto,
   ModeratePostDto,
@@ -210,7 +211,14 @@ export class PostsService {
     if (!post) throw new NotFoundException('Post not found');
     const isAdmin =
       user.isPlatformAdmin || user.administeredChurchIds.includes(post.churchId);
-    if (post.authorId !== user.id && !isAdmin) {
+    let isGroupAdmin = false;
+    if (!isAdmin && post.audience === Audience.group && post.audienceGroupId) {
+      const gm = await this.prisma.groupMember.findUnique({
+        where: { groupId_memberId: { groupId: post.audienceGroupId, memberId: user.id } },
+      });
+      isGroupAdmin = gm?.role === 'admin';
+    }
+    if (post.authorId !== user.id && !isAdmin && !isGroupAdmin) {
       throw new ForbiddenException('Not authorized to delete this post');
     }
 
@@ -219,6 +227,89 @@ export class PostsService {
       data: { status: PostStatus.removed, deletedAt: new Date() },
     });
     return { deleted: true, id: postId };
+  }
+
+  /**
+   * List ALL non-deleted posts (all review statuses) scoped to the acting admin:
+   * - PLATFORM_ADMIN sees all churches (with optional churchId filter)
+   * - CHURCH_ADMIN sees all posts in their administered church(es)
+   * - GROUP_ADMIN sees all posts in groups they admin
+   */
+  async listAllPostsForAdmin(actor: AuthenticatedUser, query: FilterAdminPostsDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where: any = { deletedAt: null };
+
+    if (query.status) where.status = query.status;
+    if (query.audience) where.audience = query.audience;
+    if (query.type) where.type = query.type;
+    if (query.category) where.category = query.category;
+    if (query.groupId) where.audienceGroupId = query.groupId;
+
+    if (actor.isPlatformAdmin) {
+      if (query.churchId) where.churchId = query.churchId;
+    } else {
+      const adminGroupIds = (
+        await this.prisma.groupMember.findMany({
+          where: { memberId: actor.id, role: 'admin' },
+          select: { groupId: true },
+        })
+      ).map((g) => g.groupId);
+
+      const churchIds =
+        actor.administeredChurchIds.length > 0
+          ? actor.administeredChurchIds
+          : [actor.churchId];
+
+      if (actor.roles.includes('CHURCH_ADMIN')) {
+        where.OR = [
+          { churchId: { in: churchIds } },
+          ...(adminGroupIds.length
+            ? [{ audience: Audience.group, audienceGroupId: { in: adminGroupIds } }]
+            : []),
+        ];
+      } else {
+        where.audience = Audience.group;
+        where.audienceGroupId = { in: adminGroupIds.length ? adminGroupIds : ['__none__'] };
+      }
+    }
+
+    if (query.search?.trim()) {
+      const q = query.search.trim();
+      where.AND = [
+        ...(where.AND ?? []),
+        {
+          OR: [
+            { body: { contains: q, mode: 'insensitive' } },
+            { author: { firstName: { contains: q, mode: 'insensitive' } } },
+            { author: { surname: { contains: q, mode: 'insensitive' } } },
+          ],
+        },
+      ];
+    }
+
+    const [posts, total] = await Promise.all([
+      this.prisma.post.findMany({
+        where,
+        include: {
+          author: { include: { church: { select: { id: true, name: true } } } },
+          church: { select: { id: true, name: true, state: true, lga: true } },
+          media: { orderBy: { position: 'asc' } },
+        },
+        orderBy: [{ createdAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.post.count({ where }),
+    ]);
+
+    return {
+      data: posts.map((p) => ({
+        ...p,
+        author: serializeMemberCard(p.author, actor),
+      })),
+      meta: buildPaginationMeta(total, page, limit),
+    };
   }
 
   /**
@@ -318,6 +409,27 @@ export class PostsService {
             : `Your post status is now ${nextStatus}.`,
         },
       });
+
+      // Deliver a direct inbox message to the author when a post is rejected
+      if (dto.action === ModerationActionType.reject && dto.reason) {
+        const snippet = post.body
+          ? post.body.slice(0, 120) + (post.body.length > 120 ? '…' : '')
+          : `[${post.type} post]`;
+        await tx.directMessage.create({
+          data: {
+            senderId: actor.id,
+            recipientId: post.authorId,
+            churchId: post.churchId,
+            subject: 'Post Rejected — Moderation Notice',
+            body: `Your post ("${snippet}") was rejected by a moderator.\n\nReason: ${dto.reason}`,
+            status: 'approved',
+            reviewedById: actor.id,
+            reviewedAt: new Date(),
+            reviewNote: 'System moderation notice',
+            deliveredAt: new Date(),
+          },
+        });
+      }
 
       return p;
     });

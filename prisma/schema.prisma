@@ -293,6 +293,62 @@ enum KeywordSeverity {
   high
 }
 
+enum EmploymentStatus {
+  EMPLOYED
+  UNEMPLOYED
+  SEEKING_EMPLOYMENT
+}
+
+enum SkillCategory {
+  PROFESSIONAL
+  VOCATIONAL
+}
+
+enum SkillExperienceLevel {
+  BEGINNER
+  INTERMEDIATE
+  EXPERT
+}
+
+enum JobListingType {
+  MEMBER_POSTING
+  ADMIN_VACANCY
+}
+
+enum JobListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  NEEDS_INFORMATION
+  APPROVED
+  PUBLISHED
+  REJECTED
+  EXPIRED
+  ARCHIVED
+  WITHDRAWN
+}
+
+enum JobApplicationMethodType {
+  ONLINE_PORTAL
+  APPLICATION_EMAIL
+  PHYSICAL_SUBMISSION
+  TELEPHONE
+  OTHER_INSTRUCTIONS
+}
+
+enum JobAudience {
+  CHURCH_ONLY
+  ENTIRE_NKST
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+  TEMPORARY
+  VOLUNTEER
+}
+
 // ============================================================================
 // 01 — ROLES & PERMISSIONS (Functional RBAC)
 // ============================================================================
@@ -392,6 +448,7 @@ model Church {
   directMessages       DirectMessage[]
   positionAssignments  PositionAssignment[]
   positionPermissions  PositionPermission[]
+  jobListings          JobListing[]
 
   @@unique([name, lga])
   @@index([state])
@@ -423,6 +480,7 @@ model Member {
   verificationState   VerificationState @default(registered) @map("verification_state")
   platformVerified    Boolean           @default(false) @map("platform_verified")
   profileVisibility   ProfileVisibility @default(public) @map("profile_visibility")
+  employmentStatus    EmploymentStatus? @map("employment_status")
   isPlatformAdmin     Boolean           @default(false) @map("is_platform_admin")
   emailVerifiedAt     DateTime?         @map("email_verified_at")
   phoneVerifiedAt     DateTime?         @map("phone_verified_at")
@@ -474,6 +532,11 @@ model Member {
   flaggedKeywordsCreated FlaggedKeyword[]        @relation("FlaggedKeywordCreator")
   positionAssignments    PositionAssignment[]    @relation("MemberPositionAssignments")
   assignedPositionsGiven PositionAssignment[]    @relation("PositionAssignedBy")
+  memberIndustries       MemberIndustry[]
+  memberSkills           MemberSkill[]
+  jobListingsSubmitted   JobListing[]            @relation("JobSubmitter")
+  jobListingsReviewed    JobListing[]            @relation("JobReviewer")
+  jobListingsPublished   JobListing[]            @relation("JobPublisher")
 
   @@index([churchId])
   @@index([verificationState])
@@ -1181,4 +1244,153 @@ model PositionPermission {
   @@unique([churchId, positionId, permissionKey])
   @@index([churchId, positionId])
   @@map("position_permissions")
+}
+
+// ============================================================================
+// 11 — CLASSIFICATIONS (INDUSTRIES & SKILLS) AND JOBS & VACANCIES
+// ============================================================================
+
+model Industry {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  memberIndustries MemberIndustry[]
+  jobListings      JobListing[]
+
+  @@index([isActive])
+  @@map("industries")
+}
+
+model Skill {
+  id          String        @id @default(uuid())
+  name        String
+  category    SkillCategory
+  description String?
+  isActive    Boolean       @default(true) @map("is_active")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  memberSkills     MemberSkill[]
+  jobListingSkills JobListingSkill[]
+
+  @@unique([name, category])
+  @@index([category, isActive])
+  @@map("skills")
+}
+
+model MemberIndustry {
+  id         String   @id @default(uuid())
+  memberId   String   @map("member_id")
+  industryId String   @map("industry_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  industry Industry @relation(fields: [industryId], references: [id], onDelete: Restrict)
+
+  @@unique([memberId, industryId])
+  @@index([industryId])
+  @@map("member_industries")
+}
+
+model MemberSkill {
+  id                String                @id @default(uuid())
+  memberId          String                @map("member_id")
+  skillId           String                @map("skill_id")
+  experienceLevel   SkillExperienceLevel? @map("experience_level")
+  yearsOfExperience Int?                  @map("years_of_experience")
+  certifications    String?
+  description       String?
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  skill  Skill  @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@unique([memberId, skillId])
+  @@index([skillId])
+  @@map("member_skills")
+}
+
+model JobListing {
+  id                      String           @id @default(uuid())
+  listingType             JobListingType   @map("listing_type")
+  status                  JobListingStatus @default(PENDING_REVIEW)
+  audience                JobAudience      @default(CHURCH_ONLY)
+  churchId                String?          @map("church_id")
+  title                   String
+  organization            String
+  industryId              String           @map("industry_id")
+  description             String
+  qualifications          String?
+  employmentType          EmploymentType?  @map("employment_type")
+  state                   String?
+  lga                     String?
+  streetAddress           String?          @map("street_address")
+  location                String?
+  applicationInstructions String?          @map("application_instructions")
+  deadline                DateTime?
+  hasContactPerson        Boolean          @default(false) @map("has_contact_person")
+  contactName             String?          @map("contact_name")
+  contactPosition         String?          @map("contact_position")
+  contactOrganization     String?          @map("contact_organization")
+  contactPhone            String?          @map("contact_phone")
+  contactEmail            String?          @map("contact_email")
+  submittedById           String?          @map("submitted_by_id")
+  reviewedById            String?          @map("reviewed_by_id")
+  publishedById           String?          @map("published_by_id")
+  reviewNotes             String?          @map("review_notes")
+  reviewedAt              DateTime?        @map("reviewed_at")
+  publishedAt             DateTime?        @map("published_at")
+  archivedAt              DateTime?        @map("archived_at")
+  createdAt               DateTime         @default(now()) @map("created_at")
+  updatedAt               DateTime         @updatedAt @map("updated_at")
+
+  church             Church?                @relation(fields: [churchId], references: [id], onDelete: SetNull)
+  industry           Industry               @relation(fields: [industryId], references: [id], onDelete: Restrict)
+  submittedBy        Member?                @relation("JobSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  reviewedBy         Member?                @relation("JobReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  publishedBy        Member?                @relation("JobPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  requiredSkills     JobListingSkill[]
+  applicationMethods JobApplicationMethod[]
+
+  @@index([status, audience])
+  @@index([churchId])
+  @@index([industryId])
+  @@index([deadline])
+  @@map("job_listings")
+}
+
+model JobApplicationMethod {
+  id                String                   @id @default(uuid())
+  jobListingId      String                   @map("job_listing_id")
+  methodType        JobApplicationMethodType @map("method_type")
+  applicationUrl    String?                  @map("application_url")
+  applicationEmail  String?                  @map("application_email")
+  applicationPhone  String?                  @map("application_phone")
+  submissionAddress String?                  @map("submission_address")
+  instructions      String?
+  createdAt         DateTime                 @default(now()) @map("created_at")
+
+  jobListing JobListing @relation(fields: [jobListingId], references: [id], onDelete: Cascade)
+
+  @@index([jobListingId])
+  @@map("job_application_methods")
+}
+
+model JobListingSkill {
+  id           String   @id @default(uuid())
+  jobListingId String   @map("job_listing_id")
+  skillId      String   @map("skill_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  jobListing JobListing @relation(fields: [jobListingId], references: [id], onDelete: Cascade)
+  skill      Skill      @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@unique([jobListingId, skillId])
+  @@index([skillId])
+  @@map("job_listing_skills")
 }

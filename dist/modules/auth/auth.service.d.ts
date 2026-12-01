@@ -43,6 +43,9 @@ export declare class AuthService {
                 url: string;
             }[] | undefined;
             isPlatformAdmin: boolean | undefined;
+            employmentStatus: any;
+            industries: any;
+            skills: any;
             suspensionReason: any;
             id: string;
             firstName: string;
@@ -117,6 +120,9 @@ export declare class AuthService {
                 url: string;
             }[] | undefined;
             isPlatformAdmin: boolean | undefined;
+            employmentStatus: any;
+            industries: any;
+            skills: any;
             suspensionReason: any;
             id: string;
             firstName: string;

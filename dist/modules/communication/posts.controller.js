@@ -42,6 +42,9 @@ let PostsController = class PostsController {
     deletePost(postId, user) {
         return this.postsService.softDeletePost(postId, user);
     }
+    listAllAdminPosts(actor, query) {
+        return this.postsService.listAllPostsForAdmin(actor, query);
+    }
     getModerationQueue(actor, query) {
         return this.postsService.getModerationQueue(actor, query);
     }
@@ -117,6 +120,17 @@ __decorate([
     __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], PostsController.prototype, "deletePost", null);
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, roles_decorator_1.Roles)(roles_constant_1.ROLES.CHURCH_ADMIN, roles_constant_1.ROLES.GROUP_ADMIN, roles_constant_1.ROLES.PLATFORM_ADMIN),
+    (0, common_1.Get)('admin/all'),
+    (0, swagger_1.ApiOperation)({ summary: 'List all posts in admin scope (all review statuses)' }),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Query)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, communication_dto_1.FilterAdminPostsDto]),
+    __metadata("design:returntype", void 0)
+], PostsController.prototype, "listAllAdminPosts", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
     (0, roles_decorator_1.Roles)(roles_constant_1.ROLES.CHURCH_ADMIN, roles_constant_1.ROLES.GROUP_ADMIN, roles_constant_1.ROLES.PLATFORM_ADMIN),

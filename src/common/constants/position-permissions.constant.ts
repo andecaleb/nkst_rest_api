@@ -3,6 +3,8 @@ export const POSITION_PERMISSIONS = {
   MEMBERS_EDIT: 'members.edit',
   MEMBERS_VERIFY: 'members.verify',
   POSITIONS_ASSIGN: 'positions.assign',
+  JOBS_REVIEW: 'jobs.review',
+  JOBS_MANAGE: 'jobs.manage',
   BRANCH_SUPER_ADMIN: 'branch.super_admin',
 } as const;
 
@@ -37,6 +39,16 @@ export const POSITION_PERMISSION_CATALOG: readonly PermissionCatalogItem[] = [
     key: POSITION_PERMISSIONS.POSITIONS_ASSIGN,
     label: 'Assign Church Positions',
     description: 'Assign and unassign members to active HQ positions within this church.',
+  },
+  {
+    key: POSITION_PERMISSIONS.JOBS_REVIEW,
+    label: 'Review Job Submissions',
+    description: 'Review, request info, approve, or reject member-submitted job opportunities within this church.',
+  },
+  {
+    key: POSITION_PERMISSIONS.JOBS_MANAGE,
+    label: 'Manage Vacancies & Publication',
+    description: 'Create admin vacancies, edit listings, and publish or archive job opportunities within this church.',
   },
   {
     key: POSITION_PERMISSIONS.BRANCH_SUPER_ADMIN,

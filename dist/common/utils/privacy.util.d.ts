@@ -64,6 +64,9 @@ export declare function serializeMember(member: MemberLike | null | undefined, v
         url: string;
     }[] | undefined;
     isPlatformAdmin: boolean | undefined;
+    employmentStatus: any;
+    industries: any;
+    skills: any;
     suspensionReason: any;
     id: string;
     firstName: string;

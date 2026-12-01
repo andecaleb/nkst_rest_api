@@ -37,6 +37,15 @@ let MembersService = class MembersService {
         if (query.verificationState) {
             where.verificationState = query.verificationState;
         }
+        if (query.employmentStatus) {
+            where.employmentStatus = query.employmentStatus;
+        }
+        if (query.industryId) {
+            where.memberIndustries = { some: { industryId: query.industryId } };
+        }
+        if (query.skillId) {
+            where.memberSkills = { some: { skillId: query.skillId } };
+        }
         if (query.search) {
             where.OR = [
                 { firstName: { contains: query.search, mode: 'insensitive' } },
@@ -55,6 +64,12 @@ let MembersService = class MembersService {
                 administeredChurches: { select: { id: true } },
                 memberRoles: { include: { role: { select: { name: true } } } },
                 groupMemberships: { where: { role: 'admin' }, select: { groupId: true } },
+                memberIndustries: {
+                    include: { industry: { select: { id: true, name: true } } },
+                },
+                memberSkills: {
+                    include: { skill: { select: { id: true, name: true, category: true } } },
+                },
             },
             orderBy: [{ firstName: 'asc' }, { surname: 'asc' }],
         });
@@ -107,6 +122,12 @@ let MembersService = class MembersService {
             include: {
                 church: true,
                 socialLinks: true,
+                memberIndustries: {
+                    include: { industry: { select: { id: true, name: true } } },
+                },
+                memberSkills: {
+                    include: { skill: { select: { id: true, name: true, category: true } } },
+                },
             },
         });
         if (!member)
@@ -119,6 +140,12 @@ let MembersService = class MembersService {
             include: {
                 church: true,
                 socialLinks: true,
+                memberIndustries: {
+                    include: { industry: { select: { id: true, name: true } } },
+                },
+                memberSkills: {
+                    include: { skill: { select: { id: true, name: true, category: true } } },
+                },
             },
         });
         if (!member)
@@ -165,7 +192,61 @@ let MembersService = class MembersService {
             },
         };
     }
+    async syncProfessionalProfile(memberId, dto) {
+        if (dto.industryIds !== undefined) {
+            if (dto.industryIds.length > 0) {
+                const count = await this.prisma.industry.count({
+                    where: { id: { in: dto.industryIds }, isActive: true },
+                });
+                if (count !== dto.industryIds.length) {
+                    throw new common_1.BadRequestException('One or more selected industries are invalid or inactive.');
+                }
+            }
+            await this.prisma.$transaction([
+                this.prisma.memberIndustry.deleteMany({ where: { memberId } }),
+                ...(dto.industryIds.length > 0
+                    ? [
+                        this.prisma.memberIndustry.createMany({
+                            data: dto.industryIds.map((industryId) => ({ memberId, industryId })),
+                        }),
+                    ]
+                    : []),
+            ]);
+        }
+        if (dto.skills !== undefined) {
+            const uniqueSkillIds = Array.from(new Set(dto.skills.map((s) => s.skillId)));
+            if (uniqueSkillIds.length > 0) {
+                const count = await this.prisma.skill.count({
+                    where: { id: { in: uniqueSkillIds }, isActive: true },
+                });
+                if (count !== uniqueSkillIds.length) {
+                    throw new common_1.BadRequestException('One or more selected skills are invalid or inactive.');
+                }
+            }
+            await this.prisma.$transaction([
+                this.prisma.memberSkill.deleteMany({ where: { memberId } }),
+                ...(uniqueSkillIds.length > 0
+                    ? [
+                        this.prisma.memberSkill.createMany({
+                            data: uniqueSkillIds.map((skillId) => {
+                                const item = dto.skills.find((s) => s.skillId === skillId);
+                                return {
+                                    memberId,
+                                    skillId,
+                                    experienceLevel: item.experienceLevel ?? null,
+                                    yearsOfExperience: item.yearsOfExperience ?? null,
+                                    certifications: item.certifications?.trim() || null,
+                                    description: item.description?.trim() || null,
+                                };
+                            }),
+                        }),
+                    ]
+                    : []),
+            ]);
+        }
+    }
     async updateMyProfile(user, dto) {
+        await this.syncProfessionalProfile(user.id, dto);
         const updated = await this.prisma.member.update({
             where: { id: user.id },
             data: {
@@ -181,8 +262,20 @@ let MembersService = class MembersService {
                 ...(dto.residentialLocation !== undefined
                     ? { residentialLocation: dto.residentialLocation }
                     : {}),
+                ...(dto.employmentStatus !== undefined
+                    ? { employmentStatus: dto.employmentStatus }
+                    : {}),
             },
-            include: { church: true, socialLinks: true },
+            include: {
+                church: true,
+                socialLinks: true,
+                memberIndustries: {
+                    include: { industry: { select: { id: true, name: true } } },
+                },
+                memberSkills: {
+                    include: { skill: { select: { id: true, name: true, category: true } } },
+                },
+            },
         });
         const removedGroups = await this.enforceGroupEligibilityAfterProfileChange(updated);
         return {
@@ -397,6 +490,7 @@ let MembersService = class MembersService {
                 throw new common_1.ForbiddenException('You can only edit members belonging to your own church');
             }
         }
+        await this.syncProfessionalProfile(memberId, dto);
         const updated = await this.prisma.member.update({
             where: { id: memberId },
             data: {
@@ -410,8 +504,19 @@ let MembersService = class MembersService {
                     ? { residentialLocation: dto.residentialLocation }
                     : {}),
                 ...(dto.photoUrl !== undefined ? { photoUrl: dto.photoUrl } : {}),
+                ...(dto.employmentStatus !== undefined
+                    ? { employmentStatus: dto.employmentStatus }
+                    : {}),
             },
-            include: { church: true },
+            include: {
+                church: true,
+                memberIndustries: {
+                    include: { industry: { select: { id: true, name: true } } },
+                },
+                memberSkills: {
+                    include: { skill: { select: { id: true, name: true, category: true } } },
+                },
+            },
         });
         await this.prisma.auditLog.create({
             data: {

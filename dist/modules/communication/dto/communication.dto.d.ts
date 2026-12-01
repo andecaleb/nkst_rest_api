@@ -1,4 +1,4 @@
-import { Audience, DevicePlatform, MediaKind, ModerationActionType, PostCategory, PostType, ReactionKind, ReactionSubjectType, ReportReason, ReportSubjectType } from '@prisma/client';
+import { Audience, DevicePlatform, MediaKind, ModerationActionType, PostCategory, PostStatus, PostType, ReactionKind, ReactionSubjectType, ReportReason, ReportSubjectType } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/utils/pagination.util';
 export declare class PostMediaItemDto {
     kind: MediaKind;
@@ -30,6 +30,11 @@ export declare class FilterFeedDto extends PaginationQueryDto {
     type?: PostType;
     churchId?: string;
     groupId?: string;
+}
+export declare class FilterAdminPostsDto extends FilterFeedDto {
+    status?: PostStatus;
+    audience?: Audience;
+    search?: string;
 }
 export declare class CreateCommentDto {
     body: string;
@@ -63,6 +68,7 @@ export declare class CreateOfficialAnnouncementDto {
     isPinned?: boolean;
     pinDays?: number;
     media?: PostMediaItemDto[];
+    targetRole?: 'all' | 'members' | 'pastors' | 'leaders';
 }
 export declare class CreateRecitationDto {
     title: string;

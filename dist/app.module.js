@@ -26,6 +26,8 @@ const communication_module_1 = require("./modules/communication/communication.mo
 const events_module_1 = require("./modules/events/events.module");
 const audit_module_1 = require("./modules/audit/audit.module");
 const positions_module_1 = require("./modules/positions/positions.module");
+const classifications_module_1 = require("./modules/classifications/classifications.module");
+const jobs_module_1 = require("./modules/jobs/jobs.module");
 const jwt_auth_guard_1 = require("./common/guards/jwt-auth.guard");
 const roles_guard_1 = require("./common/guards/roles.guard");
 const position_permission_guard_1 = require("./common/guards/position-permission.guard");
@@ -60,6 +62,8 @@ exports.AppModule = AppModule = __decorate([
             events_module_1.EventsModule,
             audit_module_1.AuditModule,
             positions_module_1.PositionsModule,
+            classifications_module_1.ClassificationsModule,
+            jobs_module_1.JobsModule,
         ],
         providers: [
             { provide: core_1.APP_GUARD, useClass: throttler_1.ThrottlerGuard },

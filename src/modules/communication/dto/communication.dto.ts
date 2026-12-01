@@ -5,6 +5,7 @@ import {
   MediaKind,
   ModerationActionType,
   PostCategory,
+  PostStatus,
   PostType,
   ReactionKind,
   ReactionSubjectType,
@@ -141,6 +142,23 @@ export class FilterFeedDto extends PaginationQueryDto {
   groupId?: string;
 }
 
+export class FilterAdminPostsDto extends FilterFeedDto {
+  @ApiPropertyOptional({ enum: PostStatus })
+  @IsOptional()
+  @IsEnum(PostStatus)
+  status?: PostStatus;
+
+  @ApiPropertyOptional({ enum: Audience })
+  @IsOptional()
+  @IsEnum(Audience)
+  audience?: Audience;
+
+  @ApiPropertyOptional({ description: 'Search post body or author name' })
+  @IsOptional()
+  @IsString()
+  search?: string;
+}
+
 export class CreateCommentDto {
   @ApiProperty({ example: 'Amen! Thank you for sharing.' })
   @IsString()
@@ -251,6 +269,11 @@ export class CreateOfficialAnnouncementDto {
   @ValidateNested({ each: true })
   @Type(() => PostMediaItemDto)
   media?: PostMediaItemDto[];
+
+  @ApiPropertyOptional({ enum: ['all', 'members', 'pastors', 'leaders'], default: 'all' })
+  @IsOptional()
+  @IsString()
+  targetRole?: 'all' | 'members' | 'pastors' | 'leaders';
 }
 
 export class CreateRecitationDto {

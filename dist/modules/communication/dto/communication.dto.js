@@ -9,7 +9,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.UpdateNotificationPreferencesDto = exports.RegisterDeviceTokenDto = exports.CreateRecitationDto = exports.CreateOfficialAnnouncementDto = exports.HandleReportDto = exports.CreateReportDto = exports.SharePostDto = exports.ToggleReactionDto = exports.CreateCommentDto = exports.FilterFeedDto = exports.ModeratePostDto = exports.UpdatePostDto = exports.CreatePostDto = exports.PostMediaItemDto = void 0;
+exports.UpdateNotificationPreferencesDto = exports.RegisterDeviceTokenDto = exports.CreateRecitationDto = exports.CreateOfficialAnnouncementDto = exports.HandleReportDto = exports.CreateReportDto = exports.SharePostDto = exports.ToggleReactionDto = exports.CreateCommentDto = exports.FilterAdminPostsDto = exports.FilterFeedDto = exports.ModeratePostDto = exports.UpdatePostDto = exports.CreatePostDto = exports.PostMediaItemDto = void 0;
 const swagger_1 = require("@nestjs/swagger");
 const client_1 = require("@prisma/client");
 const class_transformer_1 = require("class-transformer");
@@ -175,6 +175,30 @@ __decorate([
     (0, class_validator_1.IsUUID)(),
     __metadata("design:type", String)
 ], FilterFeedDto.prototype, "groupId", void 0);
+class FilterAdminPostsDto extends FilterFeedDto {
+    status;
+    audience;
+    search;
+}
+exports.FilterAdminPostsDto = FilterAdminPostsDto;
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ enum: client_1.PostStatus }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(client_1.PostStatus),
+    __metadata("design:type", String)
+], FilterAdminPostsDto.prototype, "status", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ enum: client_1.Audience }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(client_1.Audience),
+    __metadata("design:type", String)
+], FilterAdminPostsDto.prototype, "audience", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'Search post body or author name' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], FilterAdminPostsDto.prototype, "search", void 0);
 class CreateCommentDto {
     body;
     parentCommentId;
@@ -278,6 +302,7 @@ class CreateOfficialAnnouncementDto {
     isPinned;
     pinDays;
     media;
+    targetRole;
 }
 exports.CreateOfficialAnnouncementDto = CreateOfficialAnnouncementDto;
 __decorate([
@@ -335,6 +360,12 @@ __decorate([
     (0, class_transformer_1.Type)(() => PostMediaItemDto),
     __metadata("design:type", Array)
 ], CreateOfficialAnnouncementDto.prototype, "media", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ enum: ['all', 'members', 'pastors', 'leaders'], default: 'all' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateOfficialAnnouncementDto.prototype, "targetRole", void 0);
 class CreateRecitationDto {
     title;
     body;

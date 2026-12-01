@@ -16,6 +16,7 @@ import {
   CreateCommentDto,
   CreatePostDto,
   CreateReportDto,
+  FilterAdminPostsDto,
   FilterFeedDto,
   HandleReportDto,
   ModeratePostDto,
@@ -71,6 +72,17 @@ export class PostsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.postsService.softDeletePost(postId, user);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.CHURCH_ADMIN, ROLES.GROUP_ADMIN, ROLES.PLATFORM_ADMIN)
+  @Get('admin/all')
+  @ApiOperation({ summary: 'List all posts in admin scope (all review statuses)' })
+  listAllAdminPosts(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query() query: FilterAdminPostsDto,
+  ) {
+    return this.postsService.listAllPostsForAdmin(actor, query);
   }
 
   @ApiBearerAuth()

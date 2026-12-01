@@ -1,6 +1,6 @@
 import { ReportStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
-import { CreateCommentDto, CreatePostDto, CreateReportDto, FilterFeedDto, HandleReportDto, ModeratePostDto, SharePostDto, ToggleReactionDto, UpdatePostDto } from './dto/communication.dto';
+import { CreateCommentDto, CreatePostDto, CreateReportDto, FilterAdminPostsDto, FilterFeedDto, HandleReportDto, ModeratePostDto, SharePostDto, ToggleReactionDto, UpdatePostDto } from './dto/communication.dto';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 export declare class PostsService {
     private readonly prisma;
@@ -139,6 +139,70 @@ export declare class PostsService {
         deleted: boolean;
         id: string;
     }>;
+    listAllPostsForAdmin(actor: AuthenticatedUser, query: FilterAdminPostsDto): Promise<{
+        data: {
+            author: {
+                id: string;
+                fullName: string;
+                photoUrl: string;
+                churchId: string;
+                church: {
+                    id: string;
+                    name: string;
+                    state?: string;
+                    lga?: string;
+                } | undefined;
+                isVerified: boolean;
+                verificationBadge: string;
+                profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            } | null;
+            church: {
+                name: string;
+                state: string;
+                lga: string;
+                id: string;
+            };
+            media: {
+                position: number;
+                id: string;
+                createdAt: Date;
+                updatedAt: Date;
+                fileUrl: string;
+                postId: string;
+                kind: import(".prisma/client").$Enums.MediaKind;
+                fileName: string;
+                mimeType: string;
+                sizeBytes: number;
+            }[];
+            type: import(".prisma/client").$Enums.PostType;
+            churchId: string;
+            id: string;
+            status: import(".prisma/client").$Enums.PostStatus;
+            createdAt: Date;
+            updatedAt: Date;
+            deletedAt: Date | null;
+            audience: import(".prisma/client").$Enums.Audience;
+            authorId: string;
+            category: import(".prisma/client").$Enums.PostCategory;
+            audienceChurchId: string | null;
+            audienceGroupId: string | null;
+            body: string | null;
+            isOfficial: boolean;
+            publisherLabel: string | null;
+            isPinned: boolean;
+            pinnedUntil: Date | null;
+            sharedFromPostId: string | null;
+            approvedAt: Date | null;
+        }[];
+        meta: {
+            total: number;
+            page: number;
+            limit: number;
+            totalPages: number;
+            hasNextPage: boolean;
+            hasPreviousPage: boolean;
+        };
+    }>;
     getModerationQueue(actor: AuthenticatedUser, query: FilterFeedDto): Promise<{
         author: {
             id: string;
@@ -227,6 +291,7 @@ export declare class PostsService {
             isPlatformAdmin: boolean;
             bio: string | null;
             profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            employmentStatus: import(".prisma/client").$Enums.EmploymentStatus | null;
             suspensionReason: string | null;
             createdAt: Date;
             updatedAt: Date;
@@ -393,6 +458,7 @@ export declare class PostsService {
             isPlatformAdmin: boolean;
             bio: string | null;
             profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            employmentStatus: import(".prisma/client").$Enums.EmploymentStatus | null;
             suspensionReason: string | null;
             createdAt: Date;
             updatedAt: Date;

@@ -44,16 +44,30 @@ export class AnnouncementsService {
       audienceChurchId = targetChurchId;
       publisherLabel = `Official · Church Admin, ${church?.name ?? 'Church'}`;
     } else if (dto.audience === Audience.group && audienceGroupId) {
+      const group = await this.prisma.group.findUnique({ where: { id: audienceGroupId } });
+      if (!group) throw new NotFoundException('Target group not found');
       const gm = await this.prisma.groupMember.findUnique({
         where: { groupId_memberId: { groupId: audienceGroupId, memberId: actor.id } },
-        include: { group: true },
       });
-      if (gm?.role !== 'admin') {
-        throw new ForbiddenException('Only Group Admins can publish official group announcements');
+      const isChurchAdminForGroup =
+        group.churchId && actor.administeredChurchIds.includes(group.churchId);
+      if (gm?.role !== 'admin' && !isChurchAdminForGroup) {
+        throw new ForbiddenException('Only Group Admins or Church Admins can publish to this group');
       }
-      publisherLabel = `Official · Group Admin, ${gm.group.name}`;
+      audienceChurchId = group.churchId;
+      publisherLabel = `Official · ${isChurchAdminForGroup ? 'Church Admin' : 'Group Admin'}, ${group.name}`;
     } else {
       throw new ForbiddenException('Only the Platform Admin can publish general-audience announcements');
+    }
+
+    if (dto.targetRole && dto.targetRole !== 'all') {
+      const roleLabel =
+        dto.targetRole === 'pastors'
+          ? 'Pastors Only'
+          : dto.targetRole === 'leaders'
+            ? 'Leaders Only'
+            : 'Members Only';
+      publisherLabel = `${publisherLabel} · ${roleLabel}`;
     }
 
     const pinnedUntil = dto.isPinned
@@ -93,7 +107,7 @@ export class AnnouncementsService {
     });
 
     // ANN-06: Notify audience on official important/announcement posts
-    await this.notifyAnnouncementAudience(post);
+    await this.notifyAnnouncementAudience(post, dto.targetRole);
 
     return { ...post, author: serializeMemberCard(post.author, actor) };
   }
@@ -268,13 +282,16 @@ export class AnnouncementsService {
     });
   }
 
-  private async notifyAnnouncementAudience(post: {
-    id: string;
-    audience: Audience;
-    audienceChurchId: string | null;
-    audienceGroupId: string | null;
-    publisherLabel: string | null;
-  }) {
+  private async notifyAnnouncementAudience(
+    post: {
+      id: string;
+      audience: Audience;
+      audienceChurchId: string | null;
+      audienceGroupId: string | null;
+      publisherLabel: string | null;
+    },
+    targetRole?: 'all' | 'members' | 'pastors' | 'leaders',
+  ) {
     let recipientIds: string[] = [];
 
     if (post.audience === Audience.general) {
@@ -285,12 +302,26 @@ export class AnnouncementsService {
         })
       ).map((m) => m.id);
     } else if (post.audience === Audience.church && post.audienceChurchId) {
-      recipientIds = (
-        await this.prisma.member.findMany({
-          where: { churchId: post.audienceChurchId, deactivatedAt: null, deletedAt: null },
-          select: { id: true },
-        })
-      ).map((m) => m.id);
+      if (targetRole === 'pastors' || targetRole === 'leaders') {
+        const assignments = await this.prisma.positionAssignment.findMany({
+          where: {
+            churchId: post.audienceChurchId,
+            endedAt: null,
+            ...(targetRole === 'pastors'
+              ? { position: { title: { contains: 'pastor', mode: 'insensitive' } } }
+              : {}),
+          },
+          select: { memberId: true },
+        });
+        recipientIds = Array.from(new Set(assignments.map((a) => a.memberId)));
+      } else {
+        recipientIds = (
+          await this.prisma.member.findMany({
+            where: { churchId: post.audienceChurchId, deactivatedAt: null, deletedAt: null },
+            select: { id: true },
+          })
+        ).map((m) => m.id);
+      }
     } else if (post.audience === Audience.group && post.audienceGroupId) {
       recipientIds = (
         await this.prisma.groupMember.findMany({

@@ -36,17 +36,29 @@ let AnnouncementsService = class AnnouncementsService {
             publisherLabel = `Official · Church Admin, ${church?.name ?? 'Church'}`;
         }
         else if (dto.audience === client_1.Audience.group && audienceGroupId) {
+            const group = await this.prisma.group.findUnique({ where: { id: audienceGroupId } });
+            if (!group)
+                throw new common_1.NotFoundException('Target group not found');
             const gm = await this.prisma.groupMember.findUnique({
                 where: { groupId_memberId: { groupId: audienceGroupId, memberId: actor.id } },
-                include: { group: true },
             });
-            if (gm?.role !== 'admin') {
-                throw new common_1.ForbiddenException('Only Group Admins can publish official group announcements');
+            const isChurchAdminForGroup = group.churchId && actor.administeredChurchIds.includes(group.churchId);
+            if (gm?.role !== 'admin' && !isChurchAdminForGroup) {
+                throw new common_1.ForbiddenException('Only Group Admins or Church Admins can publish to this group');
             }
-            publisherLabel = `Official · Group Admin, ${gm.group.name}`;
+            audienceChurchId = group.churchId;
+            publisherLabel = `Official · ${isChurchAdminForGroup ? 'Church Admin' : 'Group Admin'}, ${group.name}`;
         }
         else {
             throw new common_1.ForbiddenException('Only the Platform Admin can publish general-audience announcements');
+        }
+        if (dto.targetRole && dto.targetRole !== 'all') {
+            const roleLabel = dto.targetRole === 'pastors'
+                ? 'Pastors Only'
+                : dto.targetRole === 'leaders'
+                    ? 'Leaders Only'
+                    : 'Members Only';
+            publisherLabel = `${publisherLabel} · ${roleLabel}`;
         }
         const pinnedUntil = dto.isPinned
             ? new Date(Date.now() + (dto.pinDays ?? 7) * 24 * 60 * 60 * 1000)
@@ -82,7 +94,7 @@ let AnnouncementsService = class AnnouncementsService {
             },
             include: { author: true, media: true },
         });
-        await this.notifyAnnouncementAudience(post);
+        await this.notifyAnnouncementAudience(post, dto.targetRole);
         return { ...post, author: (0, privacy_util_1.serializeMemberCard)(post.author, actor) };
     }
     async listAnnouncements(filters) {
@@ -229,7 +241,7 @@ let AnnouncementsService = class AnnouncementsService {
             create: { memberId: user.id, ...dto },
         });
     }
-    async notifyAnnouncementAudience(post) {
+    async notifyAnnouncementAudience(post, targetRole) {
         let recipientIds = [];
         if (post.audience === client_1.Audience.general) {
             recipientIds = (await this.prisma.member.findMany({
@@ -238,10 +250,25 @@ let AnnouncementsService = class AnnouncementsService {
             })).map((m) => m.id);
         }
         else if (post.audience === client_1.Audience.church && post.audienceChurchId) {
-            recipientIds = (await this.prisma.member.findMany({
-                where: { churchId: post.audienceChurchId, deactivatedAt: null, deletedAt: null },
-                select: { id: true },
-            })).map((m) => m.id);
+            if (targetRole === 'pastors' || targetRole === 'leaders') {
+                const assignments = await this.prisma.positionAssignment.findMany({
+                    where: {
+                        churchId: post.audienceChurchId,
+                        endedAt: null,
+                        ...(targetRole === 'pastors'
+                            ? { position: { title: { contains: 'pastor', mode: 'insensitive' } } }
+                            : {}),
+                    },
+                    select: { memberId: true },
+                });
+                recipientIds = Array.from(new Set(assignments.map((a) => a.memberId)));
+            }
+            else {
+                recipientIds = (await this.prisma.member.findMany({
+                    where: { churchId: post.audienceChurchId, deactivatedAt: null, deletedAt: null },
+                    select: { id: true },
+                })).map((m) => m.id);
+            }
         }
         else if (post.audience === client_1.Audience.group && post.audienceGroupId) {
             recipientIds = (await this.prisma.groupMember.findMany({

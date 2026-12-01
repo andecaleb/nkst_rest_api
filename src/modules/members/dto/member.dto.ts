@@ -1,14 +1,28 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Gender, ProfileVisibility, VerificationState } from '@prisma/client';
 import {
+  EmploymentStatus,
+  Gender,
+  ProfileVisibility,
+  SkillExperienceLevel,
+  VerificationState,
+} from '@prisma/client';
+import {
+  ArrayUnique,
+  IsArray,
   IsDateString,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUrl,
   IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { PaginationQueryDto } from '../../../common/utils/pagination.util';
 
 export class FilterMembersDto extends PaginationQueryDto {
@@ -26,6 +40,52 @@ export class FilterMembersDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(VerificationState)
   verificationState?: VerificationState;
+
+  @ApiPropertyOptional({ enum: EmploymentStatus })
+  @IsOptional()
+  @IsEnum(EmploymentStatus)
+  employmentStatus?: EmploymentStatus;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  industryId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  skillId?: string;
+}
+
+export class MemberSkillInputDto {
+  @ApiProperty()
+  @IsUUID()
+  skillId: string;
+
+  @ApiPropertyOptional({ enum: SkillExperienceLevel })
+  @IsOptional()
+  @IsEnum(SkillExperienceLevel)
+  experienceLevel?: SkillExperienceLevel;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(80)
+  yearsOfExperience?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  certifications?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  description?: string;
 }
 
 export class UpdateProfileDto {
@@ -78,6 +138,25 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   residentialLocation?: string;
+
+  @ApiPropertyOptional({ enum: EmploymentStatus })
+  @IsOptional()
+  @IsEnum(EmploymentStatus)
+  employmentStatus?: EmploymentStatus;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  industryIds?: string[];
+
+  @ApiPropertyOptional({ type: [MemberSkillInputDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MemberSkillInputDto)
+  skills?: MemberSkillInputDto[];
 }
 
 export class TogglePrivacyDto {

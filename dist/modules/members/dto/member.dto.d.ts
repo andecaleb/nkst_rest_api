@@ -1,9 +1,19 @@
-import { Gender, ProfileVisibility, VerificationState } from '@prisma/client';
+import { EmploymentStatus, Gender, ProfileVisibility, SkillExperienceLevel, VerificationState } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/utils/pagination.util';
 export declare class FilterMembersDto extends PaginationQueryDto {
     search?: string;
     churchId?: string;
     verificationState?: VerificationState;
+    employmentStatus?: EmploymentStatus;
+    industryId?: string;
+    skillId?: string;
+}
+export declare class MemberSkillInputDto {
+    skillId: string;
+    experienceLevel?: SkillExperienceLevel;
+    yearsOfExperience?: number;
+    certifications?: string;
+    description?: string;
 }
 export declare class UpdateProfileDto {
     firstName?: string;
@@ -16,6 +26,9 @@ export declare class UpdateProfileDto {
     state?: string;
     lga?: string;
     residentialLocation?: string;
+    employmentStatus?: EmploymentStatus;
+    industryIds?: string[];
+    skills?: MemberSkillInputDto[];
 }
 export declare class TogglePrivacyDto {
     profileVisibility: ProfileVisibility;

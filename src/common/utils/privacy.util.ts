@@ -87,6 +87,22 @@ export function serializeMember(
     residentialLocation: member.residentialLocation,
     socialLinks: member.socialLinks ?? undefined,
     isPlatformAdmin: isSelf || isPlatformAdmin ? member.isPlatformAdmin : undefined,
+    employmentStatus: member.employmentStatus ?? null,
+    industries: member.memberIndustries
+      ? member.memberIndustries.map((mi: any) => mi.industry)
+      : undefined,
+    skills: member.memberSkills
+      ? member.memberSkills.map((ms: any) => ({
+          id: ms.id,
+          skillId: ms.skillId,
+          name: ms.skill?.name,
+          category: ms.skill?.category,
+          experienceLevel: ms.experienceLevel,
+          yearsOfExperience: ms.yearsOfExperience,
+          certifications: ms.certifications,
+          description: ms.description,
+        }))
+      : undefined,
     suspensionReason:
       isSelf || isPlatformAdmin || isOwnChurchAdmin ? member.suspensionReason : undefined,
   };

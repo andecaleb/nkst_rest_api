@@ -225,6 +225,7 @@ export declare class OnboardingService {
         isPlatformAdmin: boolean;
         bio: string | null;
         profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+        employmentStatus: import(".prisma/client").$Enums.EmploymentStatus | null;
         suspensionReason: string | null;
         createdAt: Date;
         updatedAt: Date;

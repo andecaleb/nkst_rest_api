@@ -9,15 +9,19 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SuspendMemberDto = exports.SocialLinkDto = exports.ChangeChurchDto = exports.TogglePrivacyDto = exports.UpdateProfileDto = exports.FilterMembersDto = void 0;
+exports.SuspendMemberDto = exports.SocialLinkDto = exports.ChangeChurchDto = exports.TogglePrivacyDto = exports.UpdateProfileDto = exports.MemberSkillInputDto = exports.FilterMembersDto = void 0;
 const swagger_1 = require("@nestjs/swagger");
 const client_1 = require("@prisma/client");
 const class_validator_1 = require("class-validator");
+const class_transformer_1 = require("class-transformer");
 const pagination_util_1 = require("../../../common/utils/pagination.util");
 class FilterMembersDto extends pagination_util_1.PaginationQueryDto {
     search;
     churchId;
     verificationState;
+    employmentStatus;
+    industryId;
+    skillId;
 }
 exports.FilterMembersDto = FilterMembersDto;
 __decorate([
@@ -38,6 +42,66 @@ __decorate([
     (0, class_validator_1.IsEnum)(client_1.VerificationState),
     __metadata("design:type", String)
 ], FilterMembersDto.prototype, "verificationState", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ enum: client_1.EmploymentStatus }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(client_1.EmploymentStatus),
+    __metadata("design:type", String)
+], FilterMembersDto.prototype, "employmentStatus", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsUUID)(),
+    __metadata("design:type", String)
+], FilterMembersDto.prototype, "industryId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsUUID)(),
+    __metadata("design:type", String)
+], FilterMembersDto.prototype, "skillId", void 0);
+class MemberSkillInputDto {
+    skillId;
+    experienceLevel;
+    yearsOfExperience;
+    certifications;
+    description;
+}
+exports.MemberSkillInputDto = MemberSkillInputDto;
+__decorate([
+    (0, swagger_1.ApiProperty)(),
+    (0, class_validator_1.IsUUID)(),
+    __metadata("design:type", String)
+], MemberSkillInputDto.prototype, "skillId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ enum: client_1.SkillExperienceLevel }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(client_1.SkillExperienceLevel),
+    __metadata("design:type", String)
+], MemberSkillInputDto.prototype, "experienceLevel", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(0),
+    (0, class_validator_1.Max)(80),
+    __metadata("design:type", Number)
+], MemberSkillInputDto.prototype, "yearsOfExperience", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(300),
+    __metadata("design:type", String)
+], MemberSkillInputDto.prototype, "certifications", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(600),
+    __metadata("design:type", String)
+], MemberSkillInputDto.prototype, "description", void 0);
 class UpdateProfileDto {
     firstName;
     middleName;
@@ -49,6 +113,9 @@ class UpdateProfileDto {
     state;
     lga;
     residentialLocation;
+    employmentStatus;
+    industryIds;
+    skills;
 }
 exports.UpdateProfileDto = UpdateProfileDto;
 __decorate([
@@ -111,6 +178,28 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], UpdateProfileDto.prototype, "residentialLocation", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ enum: client_1.EmploymentStatus }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(client_1.EmploymentStatus),
+    __metadata("design:type", String)
+], UpdateProfileDto.prototype, "employmentStatus", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ type: [String] }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ArrayUnique)(),
+    (0, class_validator_1.IsUUID)('4', { each: true }),
+    __metadata("design:type", Array)
+], UpdateProfileDto.prototype, "industryIds", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ type: [MemberSkillInputDto] }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ValidateNested)({ each: true }),
+    (0, class_transformer_1.Type)(() => MemberSkillInputDto),
+    __metadata("design:type", Array)
+], UpdateProfileDto.prototype, "skills", void 0);
 class TogglePrivacyDto {
     profileVisibility;
 }
