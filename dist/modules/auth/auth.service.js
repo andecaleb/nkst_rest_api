@@ -41,6 +41,9 @@ var __importStar = (this && this.__importStar) || (function () {
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthService = void 0;
 const common_1 = require("@nestjs/common");
@@ -50,16 +53,19 @@ const client_1 = require("@prisma/client");
 const bcrypt = __importStar(require("bcryptjs"));
 const crypto = __importStar(require("crypto"));
 const prisma_service_1 = require("../../database/prisma.service");
+const social_auth_verifier_service_1 = require("./social-auth-verifier.service");
 const privacy_util_1 = require("../../common/utils/privacy.util");
 const roles_constant_1 = require("../../common/constants/roles.constant");
 let AuthService = class AuthService {
     prisma;
     jwtService;
     configService;
-    constructor(prisma, jwtService, configService) {
+    socialAuthVerifier;
+    constructor(prisma, jwtService, configService, socialAuthVerifier) {
         this.prisma = prisma;
         this.jwtService = jwtService;
         this.configService = configService;
+        this.socialAuthVerifier = socialAuthVerifier;
     }
     async register(dto) {
         const church = await this.prisma.church.findFirst({
@@ -167,6 +173,74 @@ let AuthService = class AuthService {
         if (!member.emailVerifiedAt && !member.phoneVerifiedAt) {
             throw new common_1.ForbiddenException('Please verify your email or phone number before logging in (MEM-05)');
         }
+        return this.completeMemberLogin(member, dto.deviceInfo, ipAddress);
+    }
+    async socialLogin(dto, ipAddress) {
+        if (!this.socialAuthVerifier) {
+            throw new common_1.BadRequestException('Social authentication verifier is not configured');
+        }
+        const profile = await this.socialAuthVerifier.verify(dto.provider, {
+            idToken: dto.idToken,
+            accessToken: dto.accessToken,
+        });
+        const existingLink = await this.prisma.socialAccount.findUnique({
+            where: {
+                provider_providerUserId: {
+                    provider: profile.provider,
+                    providerUserId: profile.providerUserId,
+                },
+            },
+            include: {
+                member: { include: { church: true } },
+            },
+        });
+        let member = existingLink?.member ?? null;
+        if (!member) {
+            member = await this.prisma.member.findFirst({
+                where: { email: profile.email, deletedAt: null },
+                include: { church: true },
+            });
+            if (!member) {
+                throw new common_1.UnauthorizedException(`No NKST account found for ${profile.email}. Please register with your local church first.`);
+            }
+            await this.prisma.socialAccount.upsert({
+                where: {
+                    memberId_provider: {
+                        memberId: member.id,
+                        provider: profile.provider,
+                    },
+                },
+                update: {
+                    providerUserId: profile.providerUserId,
+                    email: profile.email,
+                },
+                create: {
+                    memberId: member.id,
+                    provider: profile.provider,
+                    providerUserId: profile.providerUserId,
+                    email: profile.email,
+                },
+            });
+        }
+        if (member.deletedAt) {
+            throw new common_1.UnauthorizedException('Account is inactive or not found');
+        }
+        if (profile.emailVerified && !member.emailVerifiedAt) {
+            member = await this.prisma.member.update({
+                where: { id: member.id },
+                data: { emailVerifiedAt: new Date() },
+                include: { church: true },
+            });
+        }
+        return this.completeMemberLogin(member, dto.deviceInfo, ipAddress);
+    }
+    getSocialProviders() {
+        return (this.socialAuthVerifier?.getProviderAvailability() ?? {
+            google: { enabled: false, clientId: null },
+            facebook: { enabled: false, appId: null },
+        });
+    }
+    async completeMemberLogin(member, deviceInfo, ipAddress) {
         let reactivated = false;
         if (member.deactivatedAt) {
             await this.prisma.member.update({
@@ -175,7 +249,7 @@ let AuthService = class AuthService {
             });
             reactivated = true;
         }
-        const tokens = await this.issueSessionTokens(member.id, member.email, dto.deviceInfo, ipAddress);
+        const tokens = await this.issueSessionTokens(member.id, member.email, deviceInfo, ipAddress);
         return {
             ...tokens,
             reactivated,
@@ -411,8 +485,10 @@ let AuthService = class AuthService {
 exports.AuthService = AuthService;
 exports.AuthService = AuthService = __decorate([
     (0, common_1.Injectable)(),
+    __param(3, (0, common_1.Optional)()),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
         jwt_1.JwtService,
-        config_1.ConfigService])
+        config_1.ConfigService,
+        social_auth_verifier_service_1.SocialAuthVerifierService])
 ], AuthService);
 //# sourceMappingURL=auth.service.js.map

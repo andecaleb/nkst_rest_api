@@ -9,6 +9,7 @@ import {
   RegisterDto,
   RequestOtpDto,
   ResetPasswordDto,
+  SocialLoginDto,
   VerifyAccountDto,
 } from './dto/auth.dto';
 import { Public } from '../../common/decorators/public.decorator';
@@ -49,6 +50,21 @@ export class AuthController {
   @ApiOperation({ summary: 'Login with email or phone and password (AUTH-01)' })
   login(@Body() dto: LoginDto, @Req() req: Request) {
     return this.authService.login(dto, req.ip);
+  }
+
+  @Public()
+  @Get('social-providers')
+  @ApiOperation({ summary: 'Get configured Google & Facebook social login client metadata' })
+  getSocialProviders() {
+    return this.authService.getSocialProviders();
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('social-login')
+  @ApiOperation({ summary: 'Login with Google or Facebook OAuth token' })
+  socialLogin(@Body() dto: SocialLoginDto, @Req() req: Request) {
+    return this.authService.socialLogin(dto, req.ip);
   }
 
   @Public()

@@ -9,7 +9,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.RefreshTokenDto = exports.ResetPasswordDto = exports.RequestOtpDto = exports.VerifyAccountDto = exports.LoginDto = exports.RegisterDto = void 0;
+exports.SocialLoginDto = exports.RefreshTokenDto = exports.ResetPasswordDto = exports.RequestOtpDto = exports.VerifyAccountDto = exports.LoginDto = exports.RegisterDto = void 0;
 const swagger_1 = require("@nestjs/swagger");
 const client_1 = require("@prisma/client");
 const class_validator_1 = require("class-validator");
@@ -210,4 +210,36 @@ __decorate([
     (0, class_validator_1.IsNotEmpty)(),
     __metadata("design:type", String)
 ], RefreshTokenDto.prototype, "refreshToken", void 0);
+class SocialLoginDto {
+    provider;
+    idToken;
+    accessToken;
+    deviceInfo;
+}
+exports.SocialLoginDto = SocialLoginDto;
+__decorate([
+    (0, swagger_1.ApiProperty)({ enum: client_1.SocialProvider, example: client_1.SocialProvider.google }),
+    (0, class_validator_1.IsEnum)(client_1.SocialProvider),
+    __metadata("design:type", String)
+], SocialLoginDto.prototype, "provider", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'OIDC ID token (e.g., Google Identity Services credential)' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsNotEmpty)(),
+    __metadata("design:type", String)
+], SocialLoginDto.prototype, "idToken", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'OAuth2 access token (e.g., Facebook Graph or Google OAuth)' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsNotEmpty)(),
+    __metadata("design:type", String)
+], SocialLoginDto.prototype, "accessToken", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: 'NKST Admin Web Console' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SocialLoginDto.prototype, "deviceInfo", void 0);
 //# sourceMappingURL=auth.dto.js.map

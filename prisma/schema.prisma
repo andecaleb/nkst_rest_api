@@ -281,6 +281,11 @@ enum DevicePlatform {
   web
 }
 
+enum SocialProvider {
+  google
+  facebook
+}
+
 enum DirectMessageStatus {
   pending_approval
   approved
@@ -540,6 +545,7 @@ model Member {
   church                 Church                  @relation("ChurchMembers", fields: [churchId], references: [id])
   administeredChurches   Church[]                @relation("ChurchAdmin")
   socialLinks            MemberSocialLink[]
+  socialAccounts         SocialAccount[]
   sessions               Session[]
   verificationTokens     VerificationToken[]
   memberRoles            MemberRole[]
@@ -609,6 +615,23 @@ model MemberSocialLink {
 
   @@index([memberId])
   @@map("member_social_links")
+}
+
+model SocialAccount {
+  id             String         @id @default(uuid())
+  memberId       String         @map("member_id")
+  provider       SocialProvider
+  providerUserId String         @map("provider_user_id")
+  email          String?
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@unique([memberId, provider])
+  @@index([memberId])
+  @@map("social_accounts")
 }
 
 model Session {

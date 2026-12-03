@@ -10,6 +10,9 @@ declare const _default: (() => {
     otpExpiresMinutes: number;
     throttleTtlMs: number;
     throttleLimit: number;
+    googleClientIds: string[];
+    facebookAppId: string;
+    facebookAppSecret: string;
 }) & import("@nestjs/config").ConfigFactoryKeyHost<{
     nodeEnv: string;
     port: number;
@@ -22,5 +25,8 @@ declare const _default: (() => {
     otpExpiresMinutes: number;
     throttleTtlMs: number;
     throttleLimit: number;
+    googleClientIds: string[];
+    facebookAppId: string;
+    facebookAppSecret: string;
 }>;
 export default _default;

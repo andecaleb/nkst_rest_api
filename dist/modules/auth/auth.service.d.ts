@@ -1,12 +1,14 @@
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../database/prisma.service';
-import { LoginDto, RefreshTokenDto, RegisterDto, RequestOtpDto, ResetPasswordDto, VerifyAccountDto } from './dto/auth.dto';
+import { LoginDto, RefreshTokenDto, RegisterDto, RequestOtpDto, ResetPasswordDto, SocialLoginDto, VerifyAccountDto } from './dto/auth.dto';
+import { SocialAuthVerifierService } from './social-auth-verifier.service';
 export declare class AuthService {
     private readonly prisma;
     private readonly jwtService;
     private readonly configService;
-    constructor(prisma: PrismaService, jwtService: JwtService, configService: ConfigService);
+    private readonly socialAuthVerifier?;
+    constructor(prisma: PrismaService, jwtService: JwtService, configService: ConfigService, socialAuthVerifier?: SocialAuthVerifierService | undefined);
     register(dto: RegisterDto): Promise<{
         devOtp?: string | undefined;
         message: string;
@@ -85,7 +87,7 @@ export declare class AuthService {
         suspensionNotice: {
             suspended: boolean;
             readOnly: boolean;
-            reason: string;
+            reason: any;
         } | null;
         member: {
             id: string;
@@ -151,6 +153,88 @@ export declare class AuthService {
         tokenType: string;
         sessionId: string;
     }>;
+    socialLogin(dto: SocialLoginDto, ipAddress?: string): Promise<{
+        reactivated: boolean;
+        suspensionNotice: {
+            suspended: boolean;
+            readOnly: boolean;
+            reason: any;
+        } | null;
+        member: {
+            id: string;
+            firstName: string;
+            middleName: string | null;
+            surname: string;
+            fullName: string;
+            churchId: string;
+            church: {
+                id: string;
+                name: string;
+                state?: string;
+                lga?: string;
+            } | undefined;
+            verificationState: import(".prisma/client").$Enums.VerificationState;
+            isVerified: boolean;
+            verificationBadge: string;
+            profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            photoUrl: string;
+            bio: string | null;
+            gender: string | undefined;
+            state: string | undefined;
+            lga: string | undefined;
+        } | {
+            email: string | undefined;
+            phone: string | undefined;
+            dateOfBirth: Date | undefined;
+            residentialLocation: string | undefined;
+            socialLinks: {
+                id: string;
+                label: string;
+                url: string;
+            }[] | undefined;
+            isPlatformAdmin: boolean | undefined;
+            employmentStatus: any;
+            industries: any;
+            skills: any;
+            suspensionReason: any;
+            id: string;
+            firstName: string;
+            middleName: string | null;
+            surname: string;
+            fullName: string;
+            churchId: string;
+            church: {
+                id: string;
+                name: string;
+                state?: string;
+                lga?: string;
+            } | undefined;
+            verificationState: import(".prisma/client").$Enums.VerificationState;
+            isVerified: boolean;
+            verificationBadge: string;
+            profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            photoUrl: string;
+            bio: string | null;
+            gender: string | undefined;
+            state: string | undefined;
+            lga: string | undefined;
+        } | null;
+        accessToken: string;
+        refreshToken: string;
+        tokenType: string;
+        sessionId: string;
+    }>;
+    getSocialProviders(): {
+        google: {
+            enabled: boolean;
+            clientId: string | null;
+        };
+        facebook: {
+            enabled: boolean;
+            appId: string | null;
+        };
+    };
+    private completeMemberLogin;
     refreshTokens(dto: RefreshTokenDto): Promise<{
         accessToken: string;
         refreshToken: string;

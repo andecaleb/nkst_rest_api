@@ -128,6 +128,7 @@ export declare class IdentityController {
         }[];
         galleryPreview: {
             churchId: string;
+            provider: string | null;
             id: string;
             status: import(".prisma/client").$Enums.PhotoStatus;
             createdAt: Date;
@@ -143,7 +144,6 @@ export declare class IdentityController {
             processedFileKey: string | null;
             thumbnailFileKey: string | null;
             externalUrl: string | null;
-            provider: string | null;
             providerMediaId: string | null;
             caption: string | null;
             eventName: string | null;

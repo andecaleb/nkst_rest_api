@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Gender, TokenChannel } from '@prisma/client';
+import { Gender, SocialProvider, TokenChannel } from '@prisma/client';
 import {
   IsDateString,
   IsEmail,
@@ -148,4 +148,27 @@ export class RefreshTokenDto {
   @IsString()
   @IsNotEmpty()
   refreshToken: string;
+}
+
+export class SocialLoginDto {
+  @ApiProperty({ enum: SocialProvider, example: SocialProvider.google })
+  @IsEnum(SocialProvider)
+  provider: SocialProvider;
+
+  @ApiPropertyOptional({ description: 'OIDC ID token (e.g., Google Identity Services credential)' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  idToken?: string;
+
+  @ApiPropertyOptional({ description: 'OAuth2 access token (e.g., Facebook Graph or Google OAuth)' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  accessToken?: string;
+
+  @ApiPropertyOptional({ example: 'NKST Admin Web Console' })
+  @IsOptional()
+  @IsString()
+  deviceInfo?: string;
 }

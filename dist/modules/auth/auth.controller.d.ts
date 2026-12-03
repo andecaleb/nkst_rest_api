@@ -1,6 +1,6 @@
 import { Request } from 'express';
 import { AuthService } from './auth.service';
-import { LoginDto, RefreshTokenDto, RegisterDto, RequestOtpDto, ResetPasswordDto, VerifyAccountDto } from './dto/auth.dto';
+import { LoginDto, RefreshTokenDto, RegisterDto, RequestOtpDto, ResetPasswordDto, SocialLoginDto, VerifyAccountDto } from './dto/auth.dto';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 export declare class AuthController {
     private readonly authService;
@@ -83,7 +83,88 @@ export declare class AuthController {
         suspensionNotice: {
             suspended: boolean;
             readOnly: boolean;
-            reason: string;
+            reason: any;
+        } | null;
+        member: {
+            id: string;
+            firstName: string;
+            middleName: string | null;
+            surname: string;
+            fullName: string;
+            churchId: string;
+            church: {
+                id: string;
+                name: string;
+                state?: string;
+                lga?: string;
+            } | undefined;
+            verificationState: import(".prisma/client").$Enums.VerificationState;
+            isVerified: boolean;
+            verificationBadge: string;
+            profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            photoUrl: string;
+            bio: string | null;
+            gender: string | undefined;
+            state: string | undefined;
+            lga: string | undefined;
+        } | {
+            email: string | undefined;
+            phone: string | undefined;
+            dateOfBirth: Date | undefined;
+            residentialLocation: string | undefined;
+            socialLinks: {
+                id: string;
+                label: string;
+                url: string;
+            }[] | undefined;
+            isPlatformAdmin: boolean | undefined;
+            employmentStatus: any;
+            industries: any;
+            skills: any;
+            suspensionReason: any;
+            id: string;
+            firstName: string;
+            middleName: string | null;
+            surname: string;
+            fullName: string;
+            churchId: string;
+            church: {
+                id: string;
+                name: string;
+                state?: string;
+                lga?: string;
+            } | undefined;
+            verificationState: import(".prisma/client").$Enums.VerificationState;
+            isVerified: boolean;
+            verificationBadge: string;
+            profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            photoUrl: string;
+            bio: string | null;
+            gender: string | undefined;
+            state: string | undefined;
+            lga: string | undefined;
+        } | null;
+        accessToken: string;
+        refreshToken: string;
+        tokenType: string;
+        sessionId: string;
+    }>;
+    getSocialProviders(): {
+        google: {
+            enabled: boolean;
+            clientId: string | null;
+        };
+        facebook: {
+            enabled: boolean;
+            appId: string | null;
+        };
+    };
+    socialLogin(dto: SocialLoginDto, req: Request): Promise<{
+        reactivated: boolean;
+        suspensionNotice: {
+            suspended: boolean;
+            readOnly: boolean;
+            reason: any;
         } | null;
         member: {
             id: string;

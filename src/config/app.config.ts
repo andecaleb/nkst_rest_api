@@ -12,4 +12,10 @@ export default registerAs('app', () => ({
   otpExpiresMinutes: parseInt(process.env.OTP_EXPIRES_MINUTES || '15', 10),
   throttleTtlMs: parseInt(process.env.THROTTLE_TTL_MS || '60000', 10),
   throttleLimit: parseInt(process.env.THROTTLE_LIMIT || '100', 10),
+  googleClientIds: (process.env.GOOGLE_CLIENT_ID || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  facebookAppId: (process.env.FACEBOOK_APP_ID || '').trim(),
+  facebookAppSecret: (process.env.FACEBOOK_APP_SECRET || '').trim(),
 }));

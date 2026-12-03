@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -18,8 +19,10 @@ import {
   RegisterDto,
   RequestOtpDto,
   ResetPasswordDto,
+  SocialLoginDto,
   VerifyAccountDto,
 } from './dto/auth.dto';
+import { SocialAuthVerifierService } from './social-auth-verifier.service';
 import { serializeMember } from '../../common/utils/privacy.util';
 import { ROLES } from '../../common/constants/roles.constant';
 
@@ -29,6 +32,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    @Optional() private readonly socialAuthVerifier?: SocialAuthVerifierService,
   ) {}
 
   /**
@@ -167,6 +171,96 @@ export class AuthService {
       );
     }
 
+    return this.completeMemberLogin(member, dto.deviceInfo, ipAddress);
+  }
+
+  /**
+   * Social Login via Google or Facebook OAuth token.
+   * Verifies provider token, resolves linked SocialAccount or matching verified email,
+   * auto-links the social provider, and issues standard NKST session tokens.
+   */
+  async socialLogin(dto: SocialLoginDto, ipAddress?: string) {
+    if (!this.socialAuthVerifier) {
+      throw new BadRequestException('Social authentication verifier is not configured');
+    }
+
+    const profile = await this.socialAuthVerifier.verify(dto.provider, {
+      idToken: dto.idToken,
+      accessToken: dto.accessToken,
+    });
+
+    const existingLink = await this.prisma.socialAccount.findUnique({
+      where: {
+        provider_providerUserId: {
+          provider: profile.provider,
+          providerUserId: profile.providerUserId,
+        },
+      },
+      include: {
+        member: { include: { church: true } },
+      },
+    });
+
+    let member = existingLink?.member ?? null;
+
+    if (!member) {
+      member = await this.prisma.member.findFirst({
+        where: { email: profile.email, deletedAt: null },
+        include: { church: true },
+      });
+
+      if (!member) {
+        throw new UnauthorizedException(
+          `No NKST account found for ${profile.email}. Please register with your local church first.`,
+        );
+      }
+
+      await this.prisma.socialAccount.upsert({
+        where: {
+          memberId_provider: {
+            memberId: member.id,
+            provider: profile.provider,
+          },
+        },
+        update: {
+          providerUserId: profile.providerUserId,
+          email: profile.email,
+        },
+        create: {
+          memberId: member.id,
+          provider: profile.provider,
+          providerUserId: profile.providerUserId,
+          email: profile.email,
+        },
+      });
+    }
+
+    if (member.deletedAt) {
+      throw new UnauthorizedException('Account is inactive or not found');
+    }
+
+    // Social provider has verified the email; mark emailVerifiedAt if not yet stamped
+    if (profile.emailVerified && !member.emailVerifiedAt) {
+      member = await this.prisma.member.update({
+        where: { id: member.id },
+        data: { emailVerifiedAt: new Date() },
+        include: { church: true },
+      });
+    }
+
+    return this.completeMemberLogin(member, dto.deviceInfo, ipAddress);
+  }
+
+  getSocialProviders() {
+    return (
+      this.socialAuthVerifier?.getProviderAvailability() ?? {
+        google: { enabled: false, clientId: null },
+        facebook: { enabled: false, appId: null },
+      }
+    );
+  }
+
+  private async completeMemberLogin(member: any, deviceInfo?: string, ipAddress?: string) {
     // AUTH-04: Reactivate deactivated account on login
     let reactivated = false;
     if (member.deactivatedAt) {
@@ -177,7 +271,7 @@ export class AuthService {
       reactivated = true;
     }
 
-    const tokens = await this.issueSessionTokens(member.id, member.email, dto.deviceInfo, ipAddress);
+    const tokens = await this.issueSessionTokens(member.id, member.email, deviceInfo, ipAddress);
 
     return {
       ...tokens,

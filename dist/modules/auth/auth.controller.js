@@ -37,6 +37,12 @@ let AuthController = class AuthController {
     login(dto, req) {
         return this.authService.login(dto, req.ip);
     }
+    getSocialProviders() {
+        return this.authService.getSocialProviders();
+    }
+    socialLogin(dto, req) {
+        return this.authService.socialLogin(dto, req.ip);
+    }
     refresh(dto) {
         return this.authService.refreshTokens(dto);
     }
@@ -101,6 +107,25 @@ __decorate([
     __metadata("design:paramtypes", [auth_dto_1.LoginDto, Object]),
     __metadata("design:returntype", void 0)
 ], AuthController.prototype, "login", null);
+__decorate([
+    (0, public_decorator_1.Public)(),
+    (0, common_1.Get)('social-providers'),
+    (0, swagger_1.ApiOperation)({ summary: 'Get configured Google & Facebook social login client metadata' }),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "getSocialProviders", null);
+__decorate([
+    (0, public_decorator_1.Public)(),
+    (0, throttler_1.Throttle)({ default: { limit: 10, ttl: 60000 } }),
+    (0, common_1.Post)('social-login'),
+    (0, swagger_1.ApiOperation)({ summary: 'Login with Google or Facebook OAuth token' }),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [auth_dto_1.SocialLoginDto, Object]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "socialLogin", null);
 __decorate([
     (0, public_decorator_1.Public)(),
     (0, common_1.Post)('refresh'),

@@ -1,4 +1,4 @@
-import { Gender, TokenChannel } from '@prisma/client';
+import { Gender, SocialProvider, TokenChannel } from '@prisma/client';
 export declare class RegisterDto {
     firstName: string;
     middleName?: string;
@@ -36,4 +36,10 @@ export declare class ResetPasswordDto {
 }
 export declare class RefreshTokenDto {
     refreshToken: string;
+}
+export declare class SocialLoginDto {
+    provider: SocialProvider;
+    idToken?: string;
+    accessToken?: string;
+    deviceInfo?: string;
 }
