@@ -6,7 +6,8 @@
 **Raw OpenAPI JSON:** `http://localhost:8080/openapi.json`  
 **Health Check:** `http://localhost:8080/health`  
 **Protocol & Envelope:** JSON:API 1.1 (`{ jsonapi: { version: "1.1" }, data, meta, errors }`)  
-**Authentication:** `Authorization: Bearer <accessToken>`
+**Authentication:** `Authorization: Bearer <accessToken>`  
+**Modules & Mobile Admin Moderation Guide:** [`MOBILE_MODULES_AND_MODERATION_GUIDE.md`](./MOBILE_MODULES_AND_MODERATION_GUIDE.md)
 
 ---
 
