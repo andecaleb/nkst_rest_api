@@ -173,8 +173,58 @@ Goal: Integrate NKST's resource library, church marketplace & order fulfillment,
   - `PATCH /jobs/:id/withdraw` *(Bearer)* — Withdraw own submission.
 
 ## Task 3.5: Delegated Branch Position Permissions (Optional Office-Holder Tools)
-- `GET /branch/positions/my-permissions` *(Bearer)* — Returns `{ branchId, permissions }` for members holding active branch positions (e.g. `members.view`, `members.verify`, `jobs.review`, `jobs.manage`, `media_gallery.moderate`, `branch.super_admin`).
+- `GET /branch/positions/my-permissions` *(Bearer)* — Returns `{ branchId, permissions }` for members holding active branch positions (e.g. `members.view`, `members.edit`, `members.verify`, `positions.assign`, `jobs.review`, `jobs.manage`, `media_gallery.moderate`, `branch.super_admin`).
 - If the mobile app exposes lightweight moderator actions for office-holders, gate them strictly on `permissions` returned from this endpoint.
+
+---
+
+# Role Capabilities & Separation of Concerns
+
+All three actor tiers authenticate through the same `/api/v1/auth/*` endpoints, but their capabilities and boundaries are strictly enforced by backend guards (`RolesGuard`, `PositionPermissionGuard`, `VerifiedMemberGuard`, `NotSuspendedGuard`) and service-level branch isolation.
+
+## 1. Member Functionality (`MEMBER`)
+- **Scope:** Personal account & single affiliated church (`member.churchId`).
+- **Capabilities:**
+  - Discover churches, register, sign in (credentials or Google/Facebook social login), manage active sessions, and update own profile, employment profile, social links, and privacy settings.
+  - Submit membership verification requests (`POST /verification/requests`) and acknowledge peers (`POST /verification/requests/:requestId/acknowledge`).
+  - Browse feeds, announcements, recitations, church albums, Central Library resources, marketplace listings, and `CHURCH_ONLY` / `ENTIRE_NKST` published jobs.
+  - Create posts, comments, reactions, shares, content reports; send direct messages (`POST /messages`); join/leave groups; manage 1 personal album (up to 20 AVIF images + video links); submit resources & jobs (`PENDING_REVIEW`); place marketplace orders & message sellers.
+- **Concerns & Constraints:**
+  - Unverified members (`registered` / `pending_verification`) have creation/public-visibility actions held (`held_unverified`) or blocked until `verified`.
+  - Suspended members (`suspended`) are blocked by `NotSuspendedGuard` from interactive/write actions and must be shown a read-only suspension notice.
+  - Sent direct messages (`POST /messages`) do not enter the recipient's inbox until approved by the recipient's Church Admin.
+
+## 2. Church Admin Functionality (`CHURCH_ADMIN` & Delegated Position Holders)
+- **Scope:** Strictly **one assigned church** (`administeredChurchIds` / `branchId` derived from JWT). Cannot view, edit, or moderate other churches.
+- **Capabilities:**
+  - **Members & Verification:** View branch members (`GET /members`), edit branch member profiles (`PATCH /members/:memberId`), suspend/reinstate (`PATCH /members/:memberId/suspend|reinstate`), review verification queue (`GET /verification/queue`, `approve`, `reject`, `direct-validate`, `unverify`).
+  - **Moderation & Messaging:** Moderate branch posts & reports (`GET /posts/moderation/queue`, `PATCH /posts/:postId/moderate`, `GET/PATCH /posts/reports/*`), approve/reject pending member inbox messages (`GET /messages/approval-queue`, `PATCH /messages/:messageId/approve|reject`), view flagged keywords (`GET /messages/flagged-keywords`), publish church announcements (`POST /communication/announcements`).
+  - **Groups, Gallery & Resources:** Create church groups and manage join requests; create official church albums, review uploaded photos/videos (with minors safeguarding checks), and resolve media reports; review submitted church resources (`GET /resources/review-queue`, `PATCH /resources/:resourceId/review`).
+  - **Marketplace & Jobs:** Grant/revoke seller access, hide listings, close/cancel orders (`PATCH /marketplace/orders/:orderId/close|cancel`); review/approve/reject/publish branch jobs (`GET /jobs/admin`, `PATCH /jobs/:id/review`, `POST /jobs/admin`, `PATCH /jobs/:id/publish`).
+  - **Branch Positions & Delegation:** Assign/unassign members to active HQ positions within seat limits (`GET/POST /branch/positions/*`, `DELETE /branch/positions/assignments/:assignmentId`) and configure per-position permissions for their church (`PUT /branch/positions/:positionId/permissions`).
+- **Concerns & Constraints:**
+  - **Strict Branch Isolation:** Never trust `churchId` / `branchId` from client bodies on `/branch/positions/*`; backend derives it exclusively from the authenticated user.
+  - **Seat-Limit Enforcement:** Concurrent assignments to 1-seat or capped positions are serialized via DB row locks (`SELECT ... FOR UPDATE`).
+  - **Minors Safeguarding:** Gallery items with `hasMinors === true` enforce `allowDownload === false` and require guardian consent before approval.
+
+## 3. Super Admin Functionality (`PLATFORM_ADMIN` vs `branch.super_admin`)
+The platform distinguishes two distinct super-admin levels—**never conflate them in UI or authorization checks**:
+
+### A. HQ Super Admin (`PLATFORM_ADMIN` / `isPlatformAdmin === true`)
+- **Scope:** Global across **all NKST churches and national operations**.
+- **Capabilities:**
+  - **Churches & RBAC:** Create, update, and deactivate churches (`POST/PATCH /churches/*`), assign/replace sole Church Admins (`PATCH /churches/:churchId/admin`), and assign/revoke functional roles (`POST/DELETE /roles/*`).
+  - **HQ Position Catalog:** Create, edit, deactivate/reactivate, and delete global positions (`GET/POST/PATCH/DELETE /hq/positions/*`). Lowering `maxSeats` below any branch's active usage is rejected with affected branch counts.
+  - **Global Oversight & Governance:** View all platform messages across every church (`GET /messages/admin/all`), manage platform-wide flagged keywords (`POST/PATCH/DELETE /messages/flagged-keywords/*`), create/publish/unpublish national recitations (`POST/PATCH /communication/recitations/*`), view global admin KPIs & system audit logs (`GET /audit/counts`, `GET /audit/logs`).
+  - **Fallback Authority:** Can perform any Church Admin review/moderation action across any church when needed.
+
+### B. Branch Super Admin (`branch.super_admin` position permission)
+- **Scope:** **Single branch only** (`user.churchId`).
+- **Capabilities:** Grants all branch-scoped permissions (`members.view`, `members.edit`, `members.verify`, `positions.assign`, `jobs.review`, `jobs.manage`, `media_gallery.moderate`, `branch.super_admin`), including configuring per-position permissions (`PUT /branch/positions/:positionId/permissions`) for their church.
+- **Concerns & Constraints:**
+  - **Never Gains HQ Access:** `branch.super_admin` is strictly rejected (`403 Forbidden`) on all `/hq/positions/*`, `/audit/logs`, `/messages/admin/all`, `/churches` creation/admin-assignment, and cross-branch endpoints.
+  - **Last-Admin Protection:** Backend blocks removing, unassigning, or revoking `branch.super_admin` if doing so would leave a church with zero active admins.
+  - **Immediate Revocation & Auditability:** Unassigning a position (`endedAt`), revoking a permission, or deactivating an HQ position revokes delegated powers immediately; all changes write before/after snapshots to `audit_logs`.
 
 ---
 
