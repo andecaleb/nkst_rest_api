@@ -4,6 +4,7 @@ import { seedRoles } from './seeds/seed-roles';
 import { seedAdmin } from './seeds/seed-admin';
 import { seedChurchesAndMembers } from './seeds/seed-churches-members';
 import { seedPositions } from './seeds/seed-positions';
+import { seedKadunaNigerChurches } from './seeds/seed-kaduna-niger';
 import { seedPosts } from './seeds/seed-posts';
 import { seedClassifications } from './seeds/seed-classifications';
 
@@ -16,6 +17,7 @@ async function main() {
   await seedAdmin(prisma);
   await seedChurchesAndMembers(prisma);
   await seedPositions(prisma);
+  await seedKadunaNigerChurches(prisma);
   await seedPosts(prisma);
   await seedClassifications(prisma);
   console.log('NKST API database seed completed successfully.');
