@@ -101,7 +101,7 @@ export declare class OnboardingService {
         required: number;
         readyForReview: boolean;
     }>;
-    getVerificationQueue(actor: AuthenticatedUser, churchId?: string): Promise<{
+    getVerificationQueue(actor: AuthenticatedUser, churchId?: string, pathway?: string): Promise<{
         member: {
             id: string;
             fullName: string;

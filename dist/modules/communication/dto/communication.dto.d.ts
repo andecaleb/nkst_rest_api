@@ -30,6 +30,7 @@ export declare class FilterFeedDto extends PaginationQueryDto {
     type?: PostType;
     churchId?: string;
     groupId?: string;
+    state?: string;
 }
 export declare class FilterAdminPostsDto extends FilterFeedDto {
     status?: PostStatus;

@@ -99,7 +99,7 @@ export declare class OnboardingController {
         required: number;
         readyForReview: boolean;
     }>;
-    getQueue(actor: AuthenticatedUser, churchId?: string): Promise<{
+    getQueue(actor: AuthenticatedUser, churchId?: string, pathway?: string): Promise<{
         member: {
             id: string;
             fullName: string;

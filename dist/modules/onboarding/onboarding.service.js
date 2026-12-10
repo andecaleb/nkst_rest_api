@@ -188,18 +188,40 @@ let OnboardingService = class OnboardingService {
             readyForReview,
         };
     }
-    async getVerificationQueue(actor, churchId) {
+    async getVerificationQueue(actor, churchId, pathway) {
         const where = {
             status: { in: [client_1.VerificationRequestStatus.submitted, client_1.VerificationRequestStatus.ready_for_review] },
         };
-        if (!actor.isPlatformAdmin) {
-            where.churchId =
-                actor.administeredChurchIds.length > 0
-                    ? { in: actor.administeredChurchIds }
-                    : actor.churchId;
+        const canVerifyAll = actor.isPlatformAdmin ||
+            (this.authorizationService
+                ? await this.authorizationService.can(actor, position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, {
+                    branchId: actor.administeredChurchIds[0] ?? actor.churchId,
+                    allowPlatformAdmin: true,
+                })
+                : actor.administeredChurchIds.length > 0);
+        if (!canVerifyAll) {
+            const isCatechismLeader = this.authorizationService
+                ? await this.authorizationService.isCatechismLeader(actor, actor.churchId)
+                : false;
+            if (!isCatechismLeader) {
+                throw new common_1.ForbiddenException('Missing required branch permission: members.verify');
+            }
+            where.pathway = client_1.VerificationPathway.catechism;
+            where.churchId = actor.churchId;
         }
-        else if (churchId) {
-            where.churchId = churchId;
+        else {
+            if (pathway) {
+                where.pathway = pathway;
+            }
+            if (!actor.isPlatformAdmin) {
+                where.churchId =
+                    actor.administeredChurchIds.length > 0
+                        ? { in: actor.administeredChurchIds }
+                        : actor.churchId;
+            }
+            else if (churchId) {
+                where.churchId = churchId;
+            }
         }
         const items = await this.prisma.verificationRequest.findMany({
             where,
@@ -223,7 +245,7 @@ let OnboardingService = class OnboardingService {
         });
         if (!request)
             throw new common_1.NotFoundException('Verification request not found');
-        await this.assertCanReviewChurch(actor, request.churchId);
+        await this.assertCanReviewChurch(actor, request.churchId, request.pathway);
         if (request.pathway === client_1.VerificationPathway.acknowledgement &&
             request._count.acknowledgements < roles_constant_1.REQUIRED_ACKNOWLEDGEMENTS &&
             !actor.isPlatformAdmin) {
@@ -278,7 +300,7 @@ let OnboardingService = class OnboardingService {
         });
         if (!request)
             throw new common_1.NotFoundException('Verification request not found');
-        await this.assertCanReviewChurch(actor, request.churchId);
+        await this.assertCanReviewChurch(actor, request.churchId, request.pathway);
         const updated = await this.prisma.$transaction(async (tx) => {
             const req = await tx.verificationRequest.update({
                 where: { id: requestId },
@@ -411,13 +433,18 @@ let OnboardingService = class OnboardingService {
         });
         return updated;
     }
-    async assertCanReviewChurch(actor, churchId) {
+    async assertCanReviewChurch(actor, churchId, pathway) {
         if (actor.isPlatformAdmin)
             return;
         if (this.authorizationService) {
             const allowed = await this.authorizationService.can(actor, position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { branchId: churchId, allowPlatformAdmin: true });
             if (allowed)
                 return;
+            if (pathway === client_1.VerificationPathway.catechism) {
+                const isCatechismLeader = await this.authorizationService.isCatechismLeader(actor, churchId);
+                if (isCatechismLeader)
+                    return;
+            }
         }
         else if (actor.administeredChurchIds.includes(churchId)) {
             return;

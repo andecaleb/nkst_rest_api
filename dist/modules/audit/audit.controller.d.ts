@@ -30,11 +30,11 @@ export declare class AuditController {
         id: string;
         createdAt: Date;
         ipAddress: string | null;
+        actorId: string | null;
         action: string;
         entityType: string;
         entityId: string | null;
         metadata: import("@prisma/client/runtime/library").JsonValue | null;
-        actorId: string | null;
     })[]>;
     listModerationActions(limit?: number): Promise<({
         moderator: {
@@ -46,10 +46,10 @@ export declare class AuditController {
         id: string;
         createdAt: Date;
         updatedAt: Date;
-        action: import(".prisma/client").$Enums.ModerationActionType;
-        reason: string | null;
         subjectType: import(".prisma/client").$Enums.ModerationSubjectType;
         subjectId: string;
+        action: import(".prisma/client").$Enums.ModerationActionType;
+        reason: string | null;
         moderatorId: string;
     })[]>;
 }

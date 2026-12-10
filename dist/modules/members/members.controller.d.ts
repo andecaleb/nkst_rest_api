@@ -1,3 +1,4 @@
+import type { Response } from 'express';
 import { MembersService } from './members.service';
 import { ChangeChurchDto, FilterMembersDto, SocialLinkDto, SuspendMemberDto, TogglePrivacyDto, UpdateProfileDto } from './dto/member.dto';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
@@ -198,6 +199,69 @@ export declare class MembersController {
         } | null;
         removedFromIneligibleGroups: string[];
     }>;
+    uploadMyPhoto(user: AuthenticatedUser, file: {
+        originalname: string;
+        mimetype: string;
+        buffer: Buffer;
+    }): Promise<{
+        id: string;
+        firstName: string;
+        middleName: string | null;
+        surname: string;
+        fullName: string;
+        churchId: string;
+        church: {
+            id: string;
+            name: string;
+            state?: string;
+            lga?: string;
+        } | undefined;
+        verificationState: import(".prisma/client").$Enums.VerificationState;
+        isVerified: boolean;
+        verificationBadge: string;
+        profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+        photoUrl: string;
+        bio: string | null;
+        gender: string | undefined;
+        state: string | undefined;
+        lga: string | undefined;
+    } | {
+        email: string | undefined;
+        phone: string | undefined;
+        dateOfBirth: Date | undefined;
+        residentialLocation: string | undefined;
+        socialLinks: {
+            id: string;
+            label: string;
+            url: string;
+        }[] | undefined;
+        isPlatformAdmin: boolean | undefined;
+        employmentStatus: any;
+        industries: any;
+        skills: any;
+        suspensionReason: any;
+        id: string;
+        firstName: string;
+        middleName: string | null;
+        surname: string;
+        fullName: string;
+        churchId: string;
+        church: {
+            id: string;
+            name: string;
+            state?: string;
+            lga?: string;
+        } | undefined;
+        verificationState: import(".prisma/client").$Enums.VerificationState;
+        isVerified: boolean;
+        verificationBadge: string;
+        profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+        photoUrl: string;
+        bio: string | null;
+        gender: string | undefined;
+        state: string | undefined;
+        lga: string | undefined;
+    } | null>;
     togglePrivacy(user: AuthenticatedUser, dto: TogglePrivacyDto): Promise<{
         id: string;
         firstName: string;
@@ -333,7 +397,9 @@ export declare class MembersController {
         deleted: boolean;
         id: string;
     }>;
+    getMemberAvatar(memberId: string, res: Response, viewer?: AuthenticatedUser): Promise<void>;
     getMemberProfile(memberId: string, viewer?: AuthenticatedUser): Promise<{
+        restricted: boolean;
         profile: {
             id: string;
             firstName: string;
@@ -402,12 +468,12 @@ export declare class MembersController {
                 createdAt: Date;
                 updatedAt: Date;
                 deletedAt: Date | null;
+                body: string | null;
                 audience: import(".prisma/client").$Enums.Audience;
                 authorId: string;
                 category: import(".prisma/client").$Enums.PostCategory;
                 audienceChurchId: string | null;
                 audienceGroupId: string | null;
-                body: string | null;
                 isOfficial: boolean;
                 publisherLabel: string | null;
                 isPinned: boolean;
@@ -444,6 +510,25 @@ export declare class MembersController {
                 hiddenReason: string | null;
                 reviewedById: string | null;
                 reviewNote: string | null;
+            }[];
+            photos: {
+                id: any;
+                albumId: any;
+                churchId: any;
+                uploaderId: any;
+                mediaType: any;
+                fileUrl: any;
+                thumbnailUrl: any;
+                caption: any;
+                category: any;
+                eventName: any;
+                hasMinors: any;
+                status: any;
+                verificationStatus: any;
+                rejectionReason: any;
+                allowDownload: boolean;
+                createdAt: any;
+                updatedAt: any;
             }[];
         };
     }>;
@@ -506,6 +591,14 @@ export declare class MembersController {
         state: string | undefined;
         lga: string | undefined;
     } | null>;
+    resetMemberDefaultPassword(memberId: string, actor: AuthenticatedUser): Promise<{
+        reset: boolean;
+        memberId: string;
+        fullName: string;
+        email: string;
+        phone: string;
+        temporaryPassword: string;
+    }>;
     suspendMember(memberId: string, dto: SuspendMemberDto, user: AuthenticatedUser): Promise<{
         id: string;
         firstName: string;

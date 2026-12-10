@@ -14,6 +14,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MembersController = void 0;
 const common_1 = require("@nestjs/common");
+const platform_express_1 = require("@nestjs/platform-express");
 const swagger_1 = require("@nestjs/swagger");
 const members_service_1 = require("./members.service");
 const member_dto_1 = require("./dto/member.dto");
@@ -38,6 +39,9 @@ let MembersController = class MembersController {
     updateMe(user, dto) {
         return this.membersService.updateMyProfile(user, dto);
     }
+    uploadMyPhoto(user, file) {
+        return this.membersService.uploadMyAvatar(user, file);
+    }
     togglePrivacy(user, dto) {
         return this.membersService.togglePrivacy(user, dto);
     }
@@ -50,11 +54,17 @@ let MembersController = class MembersController {
     deleteSocialLink(user, linkId) {
         return this.membersService.deleteSocialLink(user, linkId);
     }
+    getMemberAvatar(memberId, res, viewer) {
+        return this.membersService.sendMemberAvatar(memberId, res, viewer);
+    }
     getMemberProfile(memberId, viewer) {
         return this.membersService.getMemberProfile(memberId, viewer);
     }
     editMemberByAdmin(memberId, dto, actor) {
         return this.membersService.updateMemberByBranchLeader(memberId, dto, actor);
+    }
+    resetMemberDefaultPassword(memberId, actor) {
+        return this.membersService.resetToDefaultPassword(memberId, actor);
     }
     suspendMember(memberId, dto, user) {
         return this.membersService.suspendMember(memberId, dto, user);
@@ -98,6 +108,20 @@ __decorate([
 ], MembersController.prototype, "updateMe", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.Post)('me/photo'),
+    (0, swagger_1.ApiConsumes)('multipart/form-data'),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
+        limits: { fileSize: 10 * 1024 * 1024 },
+    })),
+    (0, swagger_1.ApiOperation)({ summary: 'Upload and save own profile display picture' }),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.UploadedFile)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", void 0)
+], MembersController.prototype, "uploadMyPhoto", null);
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
     (0, common_1.Patch)('me/privacy'),
     (0, swagger_1.ApiOperation)({ summary: 'Toggle public/private profile visibility (PRIV-01, PRIV-02)' }),
     __param(0, (0, current_user_decorator_1.CurrentUser)()),
@@ -138,6 +162,17 @@ __decorate([
 ], MembersController.prototype, "deleteSocialLink", null);
 __decorate([
     (0, public_decorator_1.Public)(),
+    (0, common_1.Get)(':memberId/avatar'),
+    (0, swagger_1.ApiOperation)({ summary: 'Serve member profile display picture if visible' }),
+    __param(0, (0, common_1.Param)('memberId', uuid_validation_pipe_1.UuidValidationPipe)),
+    __param(1, (0, common_1.Res)()),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, Object]),
+    __metadata("design:returntype", void 0)
+], MembersController.prototype, "getMemberAvatar", null);
+__decorate([
+    (0, public_decorator_1.Public)(),
     (0, common_1.Get)(':memberId'),
     (0, swagger_1.ApiOperation)({ summary: 'View member profile respecting privacy masking (PRO-01..04, PRIV-03)' }),
     __param(0, (0, common_1.Param)('memberId', uuid_validation_pipe_1.UuidValidationPipe)),
@@ -158,6 +193,19 @@ __decorate([
     __metadata("design:paramtypes", [String, member_dto_1.UpdateProfileDto, Object]),
     __metadata("design:returntype", void 0)
 ], MembersController.prototype, "editMemberByAdmin", null);
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_EDIT, { allowPlatformAdmin: true }),
+    (0, common_1.Post)(':memberId/reset-default-password'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'Reset a member password to temporary default NKST_123456_USR (requires members.edit)',
+    }),
+    __param(0, (0, common_1.Param)('memberId', uuid_validation_pipe_1.UuidValidationPipe)),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", void 0)
+], MembersController.prototype, "resetMemberDefaultPassword", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
     (0, roles_decorator_1.Roles)(roles_constant_1.ROLES.CHURCH_ADMIN, roles_constant_1.ROLES.PLATFORM_ADMIN),

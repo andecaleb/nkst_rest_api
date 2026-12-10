@@ -1,8 +1,8 @@
-import { AlbumStatus, ChurchStatus, MediaVerificationStatus, PhotoCategory, PhotoStatus } from '@prisma/client';
+import { AlbumStatus, ChurchStatus, MediaVerificationStatus, PhotoCategory, PhotoStatus, VerificationState } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
-import { AddVideoLinkDto, BulkApproveAlbumPendingDto, BulkMediaModerationDto, CreateAlbumDto, CreateMediaReportDto, FilterAdminAlbumsDto, FilterMediaReportsDto, ResolveMediaReportDto, ReviewPhotoDto, UpdateAlbumDto, UpdateAlbumStatusDto, UploadPhotoDto, VerifyMediaDto } from './gallery.dto';
+import { AddVideoLinkDto, BlockMemberFromGalleryDto, BulkApproveAlbumPendingDto, BulkMediaModerationDto, CreateAlbumDto, CreateMediaReportDto, FilterAdminAlbumsDto, FilterAdminMemberPhotosDto, FilterMediaReportsDto, FlagPhotoDto, ReportPhotoDto, ResolveMediaReportDto, ReviewPhotoDto, UpdateAlbumDto, UpdateAlbumStatusDto, UploadPhotoDto, VerifyMediaDto } from './gallery.dto';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
-export declare const MEMBER_PERSONAL_IMAGE_LIMIT = 20;
+export declare const MEMBER_PERSONAL_IMAGE_LIMIT = 10;
 export declare function isMediaItemPubliclyVisible(item: {
     status: PhotoStatus;
     verificationStatus: MediaVerificationStatus;
@@ -14,6 +14,11 @@ export declare function isMediaItemPubliclyVisible(item: {
     church?: {
         status: ChurchStatus;
         deletedAt: Date | null;
+    } | null;
+    uploader?: {
+        verificationState?: VerificationState;
+        deletedAt?: Date | null;
+        deactivatedAt?: Date | null;
     } | null;
 }): boolean;
 export declare class GalleryService {
@@ -37,15 +42,15 @@ export declare class GalleryService {
         deletedAt: Date | null;
         eventName: string | null;
         createdById: string | null;
-        eventDate: Date | null;
+        galleryId: string;
+        ownerMemberId: string | null;
         creatorType: import(".prisma/client").$Enums.AlbumCreatorType;
         albumType: import(".prisma/client").$Enums.AlbumType;
         statusReason: string | null;
+        statusChangedById: string | null;
         statusChangedAt: Date | null;
         coverPhotoId: string | null;
-        galleryId: string;
-        ownerMemberId: string | null;
-        statusChangedById: string | null;
+        eventDate: Date | null;
     }>;
     updateAlbum(albumId: string, actor: AuthenticatedUser, dto: UpdateAlbumDto): Promise<{
         description: string | null;
@@ -58,15 +63,15 @@ export declare class GalleryService {
         deletedAt: Date | null;
         eventName: string | null;
         createdById: string | null;
-        eventDate: Date | null;
+        galleryId: string;
+        ownerMemberId: string | null;
         creatorType: import(".prisma/client").$Enums.AlbumCreatorType;
         albumType: import(".prisma/client").$Enums.AlbumType;
         statusReason: string | null;
+        statusChangedById: string | null;
         statusChangedAt: Date | null;
         coverPhotoId: string | null;
-        galleryId: string;
-        ownerMemberId: string | null;
-        statusChangedById: string | null;
+        eventDate: Date | null;
     }>;
     deleteAlbum(albumId: string, actor: AuthenticatedUser): Promise<{
         deleted: boolean;
@@ -85,15 +90,15 @@ export declare class GalleryService {
         deletedAt: Date | null;
         eventName: string | null;
         createdById: string | null;
-        eventDate: Date | null;
+        galleryId: string;
+        ownerMemberId: string | null;
         creatorType: import(".prisma/client").$Enums.AlbumCreatorType;
         albumType: import(".prisma/client").$Enums.AlbumType;
         statusReason: string | null;
+        statusChangedById: string | null;
         statusChangedAt: Date | null;
         coverPhotoId: string | null;
-        galleryId: string;
-        ownerMemberId: string | null;
-        statusChangedById: string | null;
+        eventDate: Date | null;
     }>;
     listAlbums(churchId: string): Promise<({
         _count: {
@@ -110,15 +115,15 @@ export declare class GalleryService {
         deletedAt: Date | null;
         eventName: string | null;
         createdById: string | null;
-        eventDate: Date | null;
+        galleryId: string;
+        ownerMemberId: string | null;
         creatorType: import(".prisma/client").$Enums.AlbumCreatorType;
         albumType: import(".prisma/client").$Enums.AlbumType;
         statusReason: string | null;
+        statusChangedById: string | null;
         statusChangedAt: Date | null;
         coverPhotoId: string | null;
-        galleryId: string;
-        ownerMemberId: string | null;
-        statusChangedById: string | null;
+        eventDate: Date | null;
     })[]>;
     listAdminAlbums(query: FilterAdminAlbumsDto, actor: AuthenticatedUser): Promise<{
         data: {
@@ -213,15 +218,20 @@ export declare class GalleryService {
         } & {
             id: string;
             createdAt: Date;
-            albumId: string | null;
-            action: string;
             actorId: string;
+            action: string;
+            albumId: string | null;
             reason: string | null;
             previousValue: string | null;
             newValue: string | null;
             photoId: string | null;
         })[];
         createdBy: {
+            firstName: string;
+            surname: string;
+            id: string;
+        } | null;
+        ownerMember: {
             firstName: string;
             surname: string;
             id: string;
@@ -251,11 +261,6 @@ export declare class GalleryService {
             resolvedById: string | null;
             resolvedAt: Date | null;
         })[];
-        ownerMember: {
-            firstName: string;
-            surname: string;
-            id: string;
-        } | null;
         description: string | null;
         title: string;
         id: string;
@@ -265,15 +270,15 @@ export declare class GalleryService {
         deletedAt: Date | null;
         eventName: string | null;
         createdById: string | null;
-        eventDate: Date | null;
+        galleryId: string;
+        ownerMemberId: string | null;
         creatorType: import(".prisma/client").$Enums.AlbumCreatorType;
         albumType: import(".prisma/client").$Enums.AlbumType;
         statusReason: string | null;
+        statusChangedById: string | null;
         statusChangedAt: Date | null;
         coverPhotoId: string | null;
-        galleryId: string;
-        ownerMemberId: string | null;
-        statusChangedById: string | null;
+        eventDate: Date | null;
     }>;
     uploadImagesToAlbum(albumId: string | null, files: Array<{
         originalname: string;
@@ -444,15 +449,15 @@ export declare class GalleryService {
             deletedAt: Date | null;
             eventName: string | null;
             createdById: string | null;
-            eventDate: Date | null;
+            galleryId: string;
+            ownerMemberId: string | null;
             creatorType: import(".prisma/client").$Enums.AlbumCreatorType;
             albumType: import(".prisma/client").$Enums.AlbumType;
             statusReason: string | null;
+            statusChangedById: string | null;
             statusChangedAt: Date | null;
             coverPhotoId: string | null;
-            galleryId: string;
-            ownerMemberId: string | null;
-            statusChangedById: string | null;
+            eventDate: Date | null;
         };
         items: {
             id: any;
@@ -647,15 +652,15 @@ export declare class GalleryService {
         deletedAt: Date | null;
         eventName: string | null;
         createdById: string | null;
-        eventDate: Date | null;
+        galleryId: string;
+        ownerMemberId: string | null;
         creatorType: import(".prisma/client").$Enums.AlbumCreatorType;
         albumType: import(".prisma/client").$Enums.AlbumType;
         statusReason: string | null;
+        statusChangedById: string | null;
         statusChangedAt: Date | null;
         coverPhotoId: string | null;
-        galleryId: string;
-        ownerMemberId: string | null;
-        statusChangedById: string | null;
+        eventDate: Date | null;
     }>;
     reportAlbumToSuperadmin(albumId: string, actor: AuthenticatedUser, dto: CreateMediaReportDto): Promise<{
         description: string;
@@ -728,5 +733,184 @@ export declare class GalleryService {
         reportedById: string;
         resolvedById: string | null;
         resolvedAt: Date | null;
+    }>;
+    replacePersonalPhoto(photoId: string, file: {
+        originalname: string;
+        mimetype: string;
+        buffer: Buffer;
+    }, actor: AuthenticatedUser, meta: {
+        caption?: string;
+        hasMinors?: boolean;
+        consentConfirmed?: boolean;
+    }): Promise<{
+        photo: {
+            id: any;
+            albumId: any;
+            churchId: any;
+            uploaderId: any;
+            mediaType: any;
+            fileUrl: string;
+            thumbnailUrl: string | null;
+            externalUrl: string | null;
+            provider: any;
+            providerMediaId: any;
+            caption: any;
+            category: any;
+            eventName: any;
+            hasMinors: any;
+            consentConfirmed: any;
+            parentalConsentConfirmed: any;
+            status: any;
+            verificationStatus: any;
+            rejectionReason: any;
+            allowDownload: boolean;
+            createdAt: any;
+            updatedAt: any;
+            uploader: {
+                id: string;
+                fullName: string;
+                photoUrl: string;
+                churchId: string;
+                church: {
+                    id: string;
+                    name: string;
+                    state?: string;
+                    lga?: string;
+                } | undefined;
+                isVerified: boolean;
+                verificationBadge: string;
+                profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+            } | null | undefined;
+        };
+        replacedPhotoId: string;
+        imageCount: number;
+        imageLimit: number;
+        remainingImageAllowance: number;
+    }>;
+    reportPhoto(photoId: string, reporter: AuthenticatedUser, dto: ReportPhotoDto): Promise<{
+        id: string;
+        status: import(".prisma/client").$Enums.ReportStatus;
+        createdAt: Date;
+        updatedAt: Date;
+        subjectType: import(".prisma/client").$Enums.ReportSubjectType;
+        subjectId: string;
+        reason: import(".prisma/client").$Enums.ReportReason;
+        detail: string | null;
+        resolutionNote: string | null;
+        handledAt: Date | null;
+        reporterId: string;
+        handledById: string | null;
+    }>;
+    listAdminMemberPhotos(actor: AuthenticatedUser, query: FilterAdminMemberPhotosDto): Promise<{
+        church: {
+            name: string;
+            id: string;
+        };
+        album: {
+            title: string;
+            id: string;
+            status: import(".prisma/client").$Enums.AlbumStatus;
+            albumType: import(".prisma/client").$Enums.AlbumType;
+        } | null;
+        uploaderProfile: {
+            id: string;
+            fullName: string;
+            photoUrl: string | null;
+            verificationState: import(".prisma/client").$Enums.VerificationState;
+            isBlocked: boolean;
+            isSuspended: boolean;
+        } | null;
+        isFlagged: boolean;
+        openReportsCount: number;
+        reports: {
+            id: string;
+            reason: import(".prisma/client").$Enums.ReportReason;
+            detail: string | null;
+            status: import(".prisma/client").$Enums.ReportStatus;
+            createdAt: Date;
+            reporterName: string;
+        }[];
+        id: any;
+        albumId: any;
+        churchId: any;
+        uploaderId: any;
+        mediaType: any;
+        fileUrl: string;
+        thumbnailUrl: string | null;
+        externalUrl: string | null;
+        provider: any;
+        providerMediaId: any;
+        caption: any;
+        category: any;
+        eventName: any;
+        hasMinors: any;
+        consentConfirmed: any;
+        parentalConsentConfirmed: any;
+        status: any;
+        verificationStatus: any;
+        rejectionReason: any;
+        allowDownload: boolean;
+        createdAt: any;
+        updatedAt: any;
+        uploader: {
+            id: string;
+            fullName: string;
+            photoUrl: string;
+            churchId: string;
+            church: {
+                id: string;
+                name: string;
+                state?: string;
+                lga?: string;
+            } | undefined;
+            isVerified: boolean;
+            verificationBadge: string;
+            profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+        } | null | undefined;
+    }[]>;
+    flagPhoto(photoId: string, actor: AuthenticatedUser, dto: FlagPhotoDto): Promise<{
+        id: any;
+        albumId: any;
+        churchId: any;
+        uploaderId: any;
+        mediaType: any;
+        fileUrl: string;
+        thumbnailUrl: string | null;
+        externalUrl: string | null;
+        provider: any;
+        providerMediaId: any;
+        caption: any;
+        category: any;
+        eventName: any;
+        hasMinors: any;
+        consentConfirmed: any;
+        parentalConsentConfirmed: any;
+        status: any;
+        verificationStatus: any;
+        rejectionReason: any;
+        allowDownload: boolean;
+        createdAt: any;
+        updatedAt: any;
+        uploader: {
+            id: string;
+            fullName: string;
+            photoUrl: string;
+            churchId: string;
+            church: {
+                id: string;
+                name: string;
+                state?: string;
+                lga?: string;
+            } | undefined;
+            isVerified: boolean;
+            verificationBadge: string;
+            profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
+        } | null | undefined;
+    }>;
+    blockMemberFromGallery(memberId: string, actor: AuthenticatedUser, dto: BlockMemberFromGalleryDto): Promise<{
+        blocked: boolean;
+        memberId: string;
+        verificationState: import(".prisma/client").$Enums.VerificationState;
+        reason: string;
     }>;
 }

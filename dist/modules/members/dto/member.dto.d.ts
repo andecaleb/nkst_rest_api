@@ -1,9 +1,10 @@
-import { EmploymentStatus, Gender, ProfileVisibility, SkillExperienceLevel, VerificationState } from '@prisma/client';
+import { EmploymentStatus, Gender, ProfileVisibility, SkillExperienceLevel, VerificationPathway, VerificationState } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/utils/pagination.util';
 export declare class FilterMembersDto extends PaginationQueryDto {
     search?: string;
     churchId?: string;
     verificationState?: VerificationState;
+    verificationPathway?: VerificationPathway;
     employmentStatus?: EmploymentStatus;
     industryId?: string;
     skillId?: string;

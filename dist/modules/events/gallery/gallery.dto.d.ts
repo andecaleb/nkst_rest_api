@@ -77,3 +77,19 @@ export declare class FilterMediaReportsDto {
     page?: number;
     limit?: number;
 }
+export declare class ReportPhotoDto {
+    category: 'nudity' | 'lewd_content' | 'violation' | 'safeguarding' | 'other';
+    detail?: string;
+}
+export declare class FlagPhotoDto {
+    reason: string;
+}
+export declare class BlockMemberFromGalleryDto {
+    reason: string;
+}
+export declare class FilterAdminMemberPhotosDto {
+    churchId?: string;
+    memberId?: string;
+    search?: string;
+    view?: 'all' | 'reported' | 'flagged' | 'approved' | 'pending';
+}

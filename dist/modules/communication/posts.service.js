@@ -84,19 +84,26 @@ let PostsService = class PostsService {
     async getHomeFeed(query, viewer) {
         const page = query.page ?? 1;
         const limit = query.limit ?? 20;
-        const where = {
-            status: client_1.PostStatus.approved,
-            deletedAt: null,
-        };
+        const statusClause = viewer && viewer.verificationState === client_1.VerificationState.verified
+            ? {
+                OR: [
+                    { status: client_1.PostStatus.approved },
+                    { authorId: viewer.id, status: client_1.PostStatus.pending_review },
+                ],
+            }
+            : { status: client_1.PostStatus.approved };
+        const andClauses = [{ deletedAt: null }, statusClause];
         if (query.category)
-            where.category = query.category;
+            andClauses.push({ category: query.category });
         if (query.type)
-            where.type = query.type;
+            andClauses.push({ type: query.type });
         if (query.churchId) {
-            where.OR = [
-                { audience: client_1.Audience.church, audienceChurchId: query.churchId },
-                { churchId: query.churchId, audience: client_1.Audience.church },
-            ];
+            andClauses.push({
+                OR: [
+                    { audience: client_1.Audience.church, audienceChurchId: query.churchId },
+                    { churchId: query.churchId, audience: client_1.Audience.church },
+                ],
+            });
         }
         else if (query.groupId) {
             const group = await this.prisma.group.findUnique({ where: { id: query.groupId } });
@@ -112,8 +119,37 @@ let PostsService = class PostsService {
                     throw new common_1.ForbiddenException('Private group posts are only visible to group members');
                 }
             }
-            where.audience = client_1.Audience.group;
-            where.audienceGroupId = query.groupId;
+            andClauses.push({ audience: client_1.Audience.group, audienceGroupId: query.groupId });
+        }
+        else if (query.state && query.state.trim() && query.state.trim().toLowerCase() !== 'all states') {
+            const normalizedState = query.state
+                .trim()
+                .replace(/\s+state$/i, '')
+                .trim();
+            const stateChurches = await this.prisma.church.findMany({
+                where: {
+                    deletedAt: null,
+                    OR: [
+                        { state: { equals: normalizedState, mode: 'insensitive' } },
+                        { state: { equals: `${normalizedState} State`, mode: 'insensitive' } },
+                    ],
+                },
+                select: { id: true },
+            });
+            const churchIds = stateChurches.map((c) => c.id);
+            if (churchIds.length === 0) {
+                return {
+                    data: [],
+                    meta: (0, pagination_util_1.buildPaginationMeta)(0, page, limit),
+                };
+            }
+            andClauses.push({ audience: { in: [client_1.Audience.church, client_1.Audience.general] } });
+            andClauses.push({
+                OR: [
+                    { audienceChurchId: { in: churchIds } },
+                    { churchId: { in: churchIds } },
+                ],
+            });
         }
         else if (viewer) {
             const memberships = await this.prisma.groupMember.findMany({
@@ -121,24 +157,28 @@ let PostsService = class PostsService {
                 select: { groupId: true },
             });
             const groupIds = memberships.map((m) => m.groupId);
-            where.OR = [
-                { audience: client_1.Audience.general },
-                { audience: client_1.Audience.church, audienceChurchId: viewer.churchId },
-                ...(groupIds.length ? [{ audience: client_1.Audience.group, audienceGroupId: { in: groupIds } }] : []),
-            ];
+            andClauses.push({
+                OR: [
+                    { audience: client_1.Audience.general },
+                    { audience: client_1.Audience.church },
+                    ...(groupIds.length ? [{ audience: client_1.Audience.group, audienceGroupId: { in: groupIds } }] : []),
+                ],
+            });
         }
         else {
-            where.audience = client_1.Audience.general;
+            andClauses.push({ audience: { in: [client_1.Audience.general, client_1.Audience.church] } });
         }
+        const where = { AND: andClauses };
         const [posts, total] = await Promise.all([
             this.prisma.post.findMany({
                 where,
                 include: {
-                    author: { include: { church: { select: { id: true, name: true } } } },
+                    church: { select: { id: true, name: true, state: true } },
+                    author: { include: { church: { select: { id: true, name: true, state: true } } } },
                     media: { orderBy: { position: 'asc' } },
                     _count: { select: { comments: { where: { status: client_1.CommentStatus.visible } } } },
                 },
-                orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
+                orderBy: { createdAt: 'desc' },
                 skip: (page - 1) * limit,
                 take: limit,
             }),
@@ -147,6 +187,7 @@ let PostsService = class PostsService {
         return {
             data: posts.map((p) => ({
                 ...p,
+                state: p.church?.state ?? p.author?.church?.state ?? null,
                 author: (0, privacy_util_1.serializeMemberCard)(p.author, viewer),
             })),
             meta: (0, pagination_util_1.buildPaginationMeta)(total, page, limit),
@@ -280,11 +321,20 @@ let PostsService = class PostsService {
                 where: { memberId: actor.id, role: 'admin' },
                 select: { groupId: true },
             })).map((g) => g.groupId);
+            const churchIds = actor.administeredChurchIds.length > 0
+                ? actor.administeredChurchIds
+                : actor.roles.includes('CHURCH_ADMIN')
+                    ? [actor.churchId]
+                    : [];
             where.OR = [
-                {
-                    audience: { in: [client_1.Audience.general, client_1.Audience.church] },
-                    churchId: { in: actor.administeredChurchIds },
-                },
+                ...(churchIds.length
+                    ? [
+                        {
+                            audience: { in: [client_1.Audience.general, client_1.Audience.church] },
+                            churchId: { in: churchIds },
+                        },
+                    ]
+                    : []),
                 ...(adminGroupIds.length
                     ? [{ audience: client_1.Audience.group, audienceGroupId: { in: adminGroupIds } }]
                     : []),
@@ -292,7 +342,11 @@ let PostsService = class PostsService {
         }
         const posts = await this.prisma.post.findMany({
             where,
-            include: { author: true, media: true },
+            include: {
+                author: { include: { church: { select: { id: true, name: true, state: true } } } },
+                church: { select: { id: true, name: true, state: true } },
+                media: true,
+            },
             orderBy: { createdAt: 'desc' },
         });
         return posts.map((p) => ({ ...p, author: (0, privacy_util_1.serializeMemberCard)(p.author, actor) }));

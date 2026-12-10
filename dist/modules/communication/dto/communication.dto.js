@@ -149,6 +149,7 @@ class FilterFeedDto extends pagination_util_1.PaginationQueryDto {
     type;
     churchId;
     groupId;
+    state;
 }
 exports.FilterFeedDto = FilterFeedDto;
 __decorate([
@@ -175,6 +176,12 @@ __decorate([
     (0, class_validator_1.IsUUID)(),
     __metadata("design:type", String)
 ], FilterFeedDto.prototype, "groupId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'Filter home feed by Nigerian state (e.g. Rivers, Benue)' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], FilterFeedDto.prototype, "state", void 0);
 class FilterAdminPostsDto extends FilterFeedDto {
     status;
     audience;

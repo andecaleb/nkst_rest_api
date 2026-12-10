@@ -36,8 +36,8 @@ let OnboardingController = class OnboardingController {
     acknowledge(requestId, user, dto) {
         return this.onboardingService.acknowledgeRequest(requestId, user, dto);
     }
-    getQueue(actor, churchId) {
-        return this.onboardingService.getVerificationQueue(actor, churchId);
+    getQueue(actor, churchId, pathway) {
+        return this.onboardingService.getVerificationQueue(actor, churchId, pathway);
     }
     approve(requestId, actor, dto) {
         return this.onboardingService.approveRequest(requestId, actor, dto);
@@ -82,21 +82,23 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], OnboardingController.prototype, "acknowledge", null);
 __decorate([
-    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true }),
     (0, common_1.Get)('queue'),
     (0, swagger_1.ApiQuery)({ name: 'churchId', required: false }),
-    (0, swagger_1.ApiOperation)({ summary: 'View verification review queue (VER-03 — requires members.verify)' }),
+    (0, swagger_1.ApiQuery)({ name: 'pathway', required: false }),
+    (0, swagger_1.ApiOperation)({
+        summary: 'View verification review queue (VER-03 — requires members.verify, or Catechism Leader for catechism pathway)',
+    }),
     __param(0, (0, current_user_decorator_1.CurrentUser)()),
     __param(1, (0, common_1.Query)('churchId')),
+    __param(2, (0, common_1.Query)('pathway')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:paramtypes", [Object, String, String]),
     __metadata("design:returntype", void 0)
 ], OnboardingController.prototype, "getQueue", null);
 __decorate([
-    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true }),
     (0, common_1.Patch)('requests/:requestId/approve'),
     (0, swagger_1.ApiOperation)({
-        summary: 'Approve a verification request and release held content (VER-07 — requires members.verify)',
+        summary: 'Approve a verification request and release held content (VER-07 — requires members.verify, or Catechism Leader for catechism pathway)',
     }),
     __param(0, (0, common_1.Param)('requestId', uuid_validation_pipe_1.UuidValidationPipe)),
     __param(1, (0, current_user_decorator_1.CurrentUser)()),
@@ -106,10 +108,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], OnboardingController.prototype, "approve", null);
 __decorate([
-    (0, require_permission_decorator_1.RequirePermission)(position_permissions_constant_1.POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true }),
     (0, common_1.Patch)('requests/:requestId/reject'),
     (0, swagger_1.ApiOperation)({
-        summary: 'Reject a verification request with a mandatory reason (VER-04 — requires members.verify)',
+        summary: 'Reject a verification request with a mandatory reason (VER-04 — requires members.verify, or Catechism Leader for catechism pathway)',
     }),
     __param(0, (0, common_1.Param)('requestId', uuid_validation_pipe_1.UuidValidationPipe)),
     __param(1, (0, current_user_decorator_1.CurrentUser)()),

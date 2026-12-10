@@ -76,8 +76,19 @@ let GalleryController = class GalleryController {
             category: body?.category,
             eventName: body?.eventName,
             hasMinors: body?.hasMinors === 'true' || body?.hasMinors === true,
-            consentConfirmed: body?.consentConfirmed === 'true' || body?.consentConfirmed === true,
+            consentConfirmed: body?.consentConfirmed === undefined
+                ? true
+                : body?.consentConfirmed === 'true' || body?.consentConfirmed === true,
             parentalConsentConfirmed: body?.parentalConsentConfirmed === 'true' || body?.parentalConsentConfirmed === true,
+        });
+    }
+    replacePersonalPhoto(photoId, file, actor, body) {
+        return this.galleryService.replacePersonalPhoto(photoId, file, actor, {
+            caption: body?.caption,
+            hasMinors: body?.hasMinors === 'true' || body?.hasMinors === true,
+            consentConfirmed: body?.consentConfirmed === undefined
+                ? true
+                : body?.consentConfirmed === 'true' || body?.consentConfirmed === true,
         });
     }
     addVideoToAlbum(albumId, actor, dto) {
@@ -89,7 +100,15 @@ let GalleryController = class GalleryController {
     async serveMediaFile(photoId, variant = 'processed', res, viewer) {
         const filePath = await this.galleryService.getAuthorizedMediaFilePath(photoId, variant, viewer);
         if (filePath.endsWith('.avif')) {
-            res.type('image/avif');
+            const jpegBuffer = await (0, media_processor_util_1.transcodeLegacyAvifToJpeg)(filePath);
+            res.type('image/jpeg');
+            return res.send(jpegBuffer);
+        }
+        if (filePath.endsWith('.png')) {
+            res.type('image/png');
+        }
+        else if (filePath.endsWith('.jpg') || filePath.endsWith('.jpeg')) {
+            res.type('image/jpeg');
         }
         return res.sendFile(filePath);
     }
@@ -107,6 +126,18 @@ let GalleryController = class GalleryController {
     }
     verifyMedia(photoId, actor, dto) {
         return this.galleryService.verifyMedia(photoId, actor, dto);
+    }
+    reportPhoto(photoId, actor, dto) {
+        return this.galleryService.reportPhoto(photoId, actor, dto);
+    }
+    listAdminMemberPhotos(query, actor) {
+        return this.galleryService.listAdminMemberPhotos(actor, query);
+    }
+    flagMemberPhoto(photoId, actor, dto) {
+        return this.galleryService.flagPhoto(photoId, actor, dto);
+    }
+    blockMemberFromGallery(memberId, actor, dto) {
+        return this.galleryService.blockMemberFromGallery(memberId, actor, dto);
     }
     deleteMedia(photoId, actor) {
         return this.galleryService.deleteMedia(photoId, actor);
@@ -243,10 +274,10 @@ __decorate([
     (0, common_1.UseGuards)(not_suspended_guard_1.NotSuspendedGuard),
     (0, common_1.Post)('me/photos/upload'),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FilesInterceptor)('files', 20, {
+    (0, common_1.UseInterceptors)((0, platform_express_1.FilesInterceptor)('files', 10, {
         limits: { fileSize: media_processor_util_1.MAX_IMAGE_BYTES },
     })),
-    (0, swagger_1.ApiOperation)({ summary: 'Member uploads images to their personal album (20-image limit)' }),
+    (0, swagger_1.ApiOperation)({ summary: 'Member uploads images to their personal album (10-image limit)' }),
     __param(0, (0, common_1.UploadedFiles)()),
     __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __param(2, (0, common_1.Body)()),
@@ -254,6 +285,23 @@ __decorate([
     __metadata("design:paramtypes", [Array, Object, Object]),
     __metadata("design:returntype", void 0)
 ], GalleryController.prototype, "uploadImagesToPersonalAlbum", null);
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(not_suspended_guard_1.NotSuspendedGuard),
+    (0, common_1.Post)('me/photos/:photoId/replace'),
+    (0, swagger_1.ApiConsumes)('multipart/form-data'),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', {
+        limits: { fileSize: media_processor_util_1.MAX_IMAGE_BYTES },
+    })),
+    (0, swagger_1.ApiOperation)({ summary: 'Replace an existing personal profile photo slot (10-image limit)' }),
+    __param(0, (0, common_1.Param)('photoId', uuid_validation_pipe_1.UuidValidationPipe)),
+    __param(1, (0, common_1.UploadedFile)()),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
+    __param(3, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, Object, Object]),
+    __metadata("design:returntype", void 0)
+], GalleryController.prototype, "replacePersonalPhoto", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
     (0, common_1.UseGuards)(not_suspended_guard_1.NotSuspendedGuard),
@@ -278,7 +326,6 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GalleryController.prototype, "addVideoToPersonalAlbum", null);
 __decorate([
-    (0, public_decorator_1.Public)(),
     (0, public_decorator_1.Public)(),
     (0, common_1.Get)('media/:photoId/file'),
     (0, swagger_1.ApiOperation)({ summary: 'Controlled media file endpoint enforcing centralized visibility policy' }),
@@ -351,6 +398,52 @@ __decorate([
     __metadata("design:paramtypes", [String, Object, gallery_dto_1.VerifyMediaDto]),
     __metadata("design:returntype", void 0)
 ], GalleryController.prototype, "verifyMedia", null);
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(not_suspended_guard_1.NotSuspendedGuard),
+    (0, common_1.Post)('photos/:photoId/report'),
+    (0, swagger_1.ApiOperation)({ summary: 'Report a user photo for nudity, lewd content, or community violation' }),
+    __param(0, (0, common_1.Param)('photoId', uuid_validation_pipe_1.UuidValidationPipe)),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __param(2, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, gallery_dto_1.ReportPhotoDto]),
+    __metadata("design:returntype", void 0)
+], GalleryController.prototype, "reportPhoto", null);
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.Get)('admin/member-photos'),
+    (0, swagger_1.ApiOperation)({
+        summary: 'List all member uploaded photos with reports and flag state (Church Admin or Super Admin)',
+    }),
+    __param(0, (0, common_1.Query)()),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [gallery_dto_1.FilterAdminMemberPhotosDto, Object]),
+    __metadata("design:returntype", void 0)
+], GalleryController.prototype, "listAdminMemberPhotos", null);
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.Patch)('admin/photos/:photoId/flag'),
+    (0, swagger_1.ApiOperation)({ summary: 'Flag and hide a member photo (Church Admin or Super Admin)' }),
+    __param(0, (0, common_1.Param)('photoId', uuid_validation_pipe_1.UuidValidationPipe)),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __param(2, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, gallery_dto_1.FlagPhotoDto]),
+    __metadata("design:returntype", void 0)
+], GalleryController.prototype, "flagMemberPhoto", null);
+__decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.Post)('admin/members/:memberId/block'),
+    (0, swagger_1.ApiOperation)({ summary: 'Block a member from the platform (Church Admin or Super Admin)' }),
+    __param(0, (0, common_1.Param)('memberId', uuid_validation_pipe_1.UuidValidationPipe)),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __param(2, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, gallery_dto_1.BlockMemberFromGalleryDto]),
+    __metadata("design:returntype", void 0)
+], GalleryController.prototype, "blockMemberFromGallery", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
     (0, common_1.Delete)('photos/:photoId'),

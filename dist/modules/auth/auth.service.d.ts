@@ -1,8 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../database/prisma.service';
-import { LoginDto, RefreshTokenDto, RegisterDto, RequestOtpDto, ResetPasswordDto, SocialLoginDto, VerifyAccountDto } from './dto/auth.dto';
+import { ChangePasswordDto, LoginDto, RefreshTokenDto, RegisterDto, RequestOtpDto, ResetPasswordDto, SocialLoginDto, VerifyAccountDto } from './dto/auth.dto';
 import { SocialAuthVerifierService } from './social-auth-verifier.service';
+export declare const DEFAULT_RESET_PASSWORD = "NKST_123456_USR";
 export declare class AuthService {
     private readonly prisma;
     private readonly jwtService;
@@ -83,6 +84,7 @@ export declare class AuthService {
         message: string;
     }>;
     login(dto: LoginDto, ipAddress?: string): Promise<{
+        mustChangePassword: boolean;
         reactivated: boolean;
         suspensionNotice: {
             suspended: boolean;
@@ -248,9 +250,14 @@ export declare class AuthService {
     }>;
     requestPasswordReset(dto: RequestOtpDto): Promise<{
         devOtp?: string | undefined;
+        requested: boolean;
         message: string;
     }>;
     resetPassword(dto: ResetPasswordDto): Promise<{
+        message: string;
+    }>;
+    changePassword(memberId: string, dto: ChangePasswordDto): Promise<{
+        changed: boolean;
         message: string;
     }>;
     deactivateAccount(memberId: string): Promise<{

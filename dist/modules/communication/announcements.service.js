@@ -107,7 +107,7 @@ let AnnouncementsService = class AnnouncementsService {
                 ...(filters.churchId ? { audienceChurchId: filters.churchId } : {}),
             },
             include: { author: true, media: true },
-            orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
+            orderBy: { createdAt: 'desc' },
         });
         return items.map((p) => ({ ...p, author: (0, privacy_util_1.serializeMemberCard)(p.author) }));
     }

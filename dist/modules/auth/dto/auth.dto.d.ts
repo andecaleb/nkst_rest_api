@@ -34,6 +34,10 @@ export declare class ResetPasswordDto {
     code: string;
     newPassword: string;
 }
+export declare class ChangePasswordDto {
+    currentPassword?: string;
+    newPassword: string;
+}
 export declare class RefreshTokenDto {
     refreshToken: string;
 }

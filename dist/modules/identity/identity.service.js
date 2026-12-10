@@ -122,7 +122,7 @@ let IdentityService = class IdentityService {
                     deletedAt: null,
                 },
                 include: { author: true, media: true },
-                orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
+                orderBy: { createdAt: 'desc' },
                 take: 5,
             }),
             this.prisma.photo.findMany({

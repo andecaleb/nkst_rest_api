@@ -19,6 +19,7 @@ class FilterMembersDto extends pagination_util_1.PaginationQueryDto {
     search;
     churchId;
     verificationState;
+    verificationPathway;
     employmentStatus;
     industryId;
     skillId;
@@ -42,6 +43,12 @@ __decorate([
     (0, class_validator_1.IsEnum)(client_1.VerificationState),
     __metadata("design:type", String)
 ], FilterMembersDto.prototype, "verificationState", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ enum: client_1.VerificationPathway }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsEnum)(client_1.VerificationPathway),
+    __metadata("design:type", String)
+], FilterMembersDto.prototype, "verificationPathway", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ enum: client_1.EmploymentStatus }),
     (0, class_validator_1.IsOptional)(),

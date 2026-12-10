@@ -40,12 +40,12 @@ export declare class PostsService {
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
+        body: string | null;
         audience: import(".prisma/client").$Enums.Audience;
         authorId: string;
         category: import(".prisma/client").$Enums.PostCategory;
         audienceChurchId: string | null;
         audienceGroupId: string | null;
-        body: string | null;
         isOfficial: boolean;
         publisherLabel: string | null;
         isPinned: boolean;
@@ -55,6 +55,7 @@ export declare class PostsService {
     }>;
     getHomeFeed(query: FilterFeedDto, viewer?: AuthenticatedUser): Promise<{
         data: {
+            state: string;
             author: {
                 id: string;
                 fullName: string;
@@ -70,6 +71,11 @@ export declare class PostsService {
                 verificationBadge: string;
                 profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
             } | null;
+            church: {
+                name: string;
+                state: string;
+                id: string;
+            };
             _count: {
                 comments: number;
             };
@@ -92,12 +98,12 @@ export declare class PostsService {
             createdAt: Date;
             updatedAt: Date;
             deletedAt: Date | null;
+            body: string | null;
             audience: import(".prisma/client").$Enums.Audience;
             authorId: string;
             category: import(".prisma/client").$Enums.PostCategory;
             audienceChurchId: string | null;
             audienceGroupId: string | null;
-            body: string | null;
             isOfficial: boolean;
             publisherLabel: string | null;
             isPinned: boolean;
@@ -122,12 +128,12 @@ export declare class PostsService {
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
+        body: string | null;
         audience: import(".prisma/client").$Enums.Audience;
         authorId: string;
         category: import(".prisma/client").$Enums.PostCategory;
         audienceChurchId: string | null;
         audienceGroupId: string | null;
-        body: string | null;
         isOfficial: boolean;
         publisherLabel: string | null;
         isPinned: boolean;
@@ -181,12 +187,12 @@ export declare class PostsService {
             createdAt: Date;
             updatedAt: Date;
             deletedAt: Date | null;
+            body: string | null;
             audience: import(".prisma/client").$Enums.Audience;
             authorId: string;
             category: import(".prisma/client").$Enums.PostCategory;
             audienceChurchId: string | null;
             audienceGroupId: string | null;
-            body: string | null;
             isOfficial: boolean;
             publisherLabel: string | null;
             isPinned: boolean;
@@ -219,6 +225,11 @@ export declare class PostsService {
             verificationBadge: string;
             profileVisibility: import(".prisma/client").$Enums.ProfileVisibility;
         } | null;
+        church: {
+            name: string;
+            state: string;
+            id: string;
+        };
         media: {
             position: number;
             id: string;
@@ -238,12 +249,12 @@ export declare class PostsService {
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
+        body: string | null;
         audience: import(".prisma/client").$Enums.Audience;
         authorId: string;
         category: import(".prisma/client").$Enums.PostCategory;
         audienceChurchId: string | null;
         audienceGroupId: string | null;
-        body: string | null;
         isOfficial: boolean;
         publisherLabel: string | null;
         isPinned: boolean;
@@ -259,12 +270,12 @@ export declare class PostsService {
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
+        body: string | null;
         audience: import(".prisma/client").$Enums.Audience;
         authorId: string;
         category: import(".prisma/client").$Enums.PostCategory;
         audienceChurchId: string | null;
         audienceGroupId: string | null;
-        body: string | null;
         isOfficial: boolean;
         publisherLabel: string | null;
         isPinned: boolean;
@@ -308,10 +319,10 @@ export declare class PostsService {
         id: string;
         createdAt: Date;
         updatedAt: Date;
-        action: import(".prisma/client").$Enums.ModerationActionType;
-        reason: string | null;
         subjectType: import(".prisma/client").$Enums.ModerationSubjectType;
         subjectId: string;
+        action: import(".prisma/client").$Enums.ModerationActionType;
+        reason: string | null;
         moderatorId: string;
     })[]>;
     addComment(postId: string, user: AuthenticatedUser, dto: CreateCommentDto): Promise<{
@@ -335,8 +346,8 @@ export declare class PostsService {
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
-        authorId: string;
         body: string;
+        authorId: string;
         postId: string;
         parentCommentId: string | null;
     }>;
@@ -377,8 +388,8 @@ export declare class PostsService {
             createdAt: Date;
             updatedAt: Date;
             deletedAt: Date | null;
-            authorId: string;
             body: string;
+            authorId: string;
             postId: string;
             parentCommentId: string | null;
         }[];
@@ -387,8 +398,8 @@ export declare class PostsService {
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
-        authorId: string;
         body: string;
+        authorId: string;
         postId: string;
         parentCommentId: string | null;
     }[]>;
@@ -397,9 +408,9 @@ export declare class PostsService {
         createdAt: Date;
         updatedAt: Date;
         memberId: string;
-        kind: import(".prisma/client").$Enums.ReactionKind;
         subjectType: import(".prisma/client").$Enums.ReactionSubjectType;
         subjectId: string;
+        kind: import(".prisma/client").$Enums.ReactionKind;
     } | {
         removed: boolean;
         kind: import(".prisma/client").$Enums.ReactionKind;
@@ -412,12 +423,12 @@ export declare class PostsService {
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
+        body: string | null;
         audience: import(".prisma/client").$Enums.Audience;
         authorId: string;
         category: import(".prisma/client").$Enums.PostCategory;
         audienceChurchId: string | null;
         audienceGroupId: string | null;
-        body: string | null;
         isOfficial: boolean;
         publisherLabel: string | null;
         isPinned: boolean;
@@ -430,9 +441,9 @@ export declare class PostsService {
         status: import(".prisma/client").$Enums.ReportStatus;
         createdAt: Date;
         updatedAt: Date;
-        reason: import(".prisma/client").$Enums.ReportReason;
         subjectType: import(".prisma/client").$Enums.ReportSubjectType;
         subjectId: string;
+        reason: import(".prisma/client").$Enums.ReportReason;
         detail: string | null;
         resolutionNote: string | null;
         handledAt: Date | null;
@@ -476,9 +487,9 @@ export declare class PostsService {
         status: import(".prisma/client").$Enums.ReportStatus;
         createdAt: Date;
         updatedAt: Date;
-        reason: import(".prisma/client").$Enums.ReportReason;
         subjectType: import(".prisma/client").$Enums.ReportSubjectType;
         subjectId: string;
+        reason: import(".prisma/client").$Enums.ReportReason;
         detail: string | null;
         resolutionNote: string | null;
         handledAt: Date | null;
@@ -490,9 +501,9 @@ export declare class PostsService {
         status: import(".prisma/client").$Enums.ReportStatus;
         createdAt: Date;
         updatedAt: Date;
-        reason: import(".prisma/client").$Enums.ReportReason;
         subjectType: import(".prisma/client").$Enums.ReportSubjectType;
         subjectId: string;
+        reason: import(".prisma/client").$Enums.ReportReason;
         detail: string | null;
         resolutionNote: string | null;
         handledAt: Date | null;

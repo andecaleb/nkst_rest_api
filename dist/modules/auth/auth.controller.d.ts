@@ -1,6 +1,6 @@
 import { Request } from 'express';
 import { AuthService } from './auth.service';
-import { LoginDto, RefreshTokenDto, RegisterDto, RequestOtpDto, ResetPasswordDto, SocialLoginDto, VerifyAccountDto } from './dto/auth.dto';
+import { ChangePasswordDto, LoginDto, RefreshTokenDto, RegisterDto, RequestOtpDto, ResetPasswordDto, SocialLoginDto, VerifyAccountDto } from './dto/auth.dto';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 export declare class AuthController {
     private readonly authService;
@@ -79,6 +79,7 @@ export declare class AuthController {
         message: string;
     }>;
     login(dto: LoginDto, req: Request): Promise<{
+        mustChangePassword: boolean;
         reactivated: boolean;
         suspensionNotice: {
             suspended: boolean;
@@ -237,9 +238,14 @@ export declare class AuthController {
     }>;
     requestPasswordReset(dto: RequestOtpDto): Promise<{
         devOtp?: string | undefined;
+        requested: boolean;
         message: string;
     }>;
     resetPassword(dto: ResetPasswordDto): Promise<{
+        message: string;
+    }>;
+    changePassword(user: AuthenticatedUser, dto: ChangePasswordDto): Promise<{
+        changed: boolean;
         message: string;
     }>;
     listSessions(user: AuthenticatedUser): Promise<{

@@ -1,21 +1,63 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.MembersService = void 0;
 const common_1 = require("@nestjs/common");
 const client_1 = require("@prisma/client");
+const fs = __importStar(require("fs/promises"));
+const path = __importStar(require("path"));
+const sharp_1 = __importDefault(require("sharp"));
+const media_processor_util_1 = require("../events/gallery/media-processor.util");
 const prisma_service_1 = require("../../database/prisma.service");
 const privacy_util_1 = require("../../common/utils/privacy.util");
 const pagination_util_1 = require("../../common/utils/pagination.util");
 const roles_constant_1 = require("../../common/constants/roles.constant");
+const bcrypt = __importStar(require("bcryptjs"));
+const DEFAULT_RESET_PASSWORD = 'NKST_123456_USR';
 let MembersService = class MembersService {
     prisma;
     constructor(prisma) {
@@ -36,6 +78,14 @@ let MembersService = class MembersService {
         }
         if (query.verificationState) {
             where.verificationState = query.verificationState;
+        }
+        if (query.verificationPathway) {
+            where.verificationRequests = {
+                some: {
+                    pathway: query.verificationPathway,
+                    status: { in: ['submitted', 'ready_for_review'] },
+                },
+            };
         }
         if (query.employmentStatus) {
             where.employmentStatus = query.employmentStatus;
@@ -69,6 +119,12 @@ let MembersService = class MembersService {
                 },
                 memberSkills: {
                     include: { skill: { select: { id: true, name: true, category: true } } },
+                },
+                verificationRequests: {
+                    where: { status: { in: ['submitted', 'ready_for_review'] } },
+                    select: { id: true, pathway: true, status: true, createdAt: true },
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
                 },
             },
             orderBy: [{ firstName: 'asc' }, { surname: 'asc' }],
@@ -128,6 +184,12 @@ let MembersService = class MembersService {
                 memberSkills: {
                     include: { skill: { select: { id: true, name: true, category: true } } },
                 },
+                verificationRequests: {
+                    where: { status: { in: ['submitted', 'ready_for_review'] } },
+                    select: { id: true, pathway: true, status: true, createdAt: true },
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                },
             },
         });
         if (!member)
@@ -146,11 +208,39 @@ let MembersService = class MembersService {
                 memberSkills: {
                     include: { skill: { select: { id: true, name: true, category: true } } },
                 },
+                verificationRequests: {
+                    where: { status: { in: ['submitted', 'ready_for_review'] } },
+                    select: { id: true, pathway: true, status: true, createdAt: true },
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                },
             },
         });
         if (!member)
             throw new common_1.NotFoundException('Member not found');
-        const [approvedPosts, publicGroups, approvedResources] = await Promise.all([
+        const isSelf = viewer?.id === memberId;
+        const isPlatformAdmin = Boolean(viewer?.isPlatformAdmin);
+        const isOwnChurchAdmin = Boolean(viewer?.administeredChurchIds?.includes(member.churchId));
+        const isRestricted = member.profileVisibility === client_1.ProfileVisibility.private &&
+            !isSelf &&
+            !isPlatformAdmin &&
+            !isOwnChurchAdmin;
+        if (isRestricted) {
+            return {
+                restricted: true,
+                profile: (0, privacy_util_1.serializeMember)(member, viewer),
+                community: {
+                    posts: [],
+                    groups: [],
+                    resources: [],
+                    photos: [],
+                },
+            };
+        }
+        const isBlockedUser = member.verificationState === client_1.VerificationState.suspended &&
+            typeof member.suspensionReason === 'string' &&
+            member.suspensionReason.startsWith('[BLOCKED]');
+        const [approvedPosts, publicGroups, approvedResources, visiblePhotos] = await Promise.all([
             this.prisma.post.findMany({
                 where: {
                     authorId: memberId,
@@ -182,13 +272,59 @@ let MembersService = class MembersService {
                 orderBy: { createdAt: 'desc' },
                 take: 10,
             }),
+            isBlockedUser && !isSelf && !isPlatformAdmin && !isOwnChurchAdmin
+                ? Promise.resolve([])
+                : this.prisma.photo.findMany({
+                    where: {
+                        uploaderId: memberId,
+                        deletedAt: null,
+                        mediaType: client_1.MediaItemType.IMAGE,
+                        ...(isSelf || isPlatformAdmin || isOwnChurchAdmin
+                            ? {}
+                            : {
+                                status: client_1.PhotoStatus.approved,
+                                verificationStatus: client_1.MediaVerificationStatus.VERIFIED,
+                                OR: [
+                                    { albumId: null },
+                                    { album: { status: client_1.AlbumStatus.ACTIVE, deletedAt: null } },
+                                ],
+                            }),
+                    },
+                    orderBy: { createdAt: 'desc' },
+                    take: 10,
+                }),
         ]);
+        const serializedPhotos = visiblePhotos.map((p) => ({
+            id: p.id,
+            albumId: p.albumId,
+            churchId: p.churchId,
+            uploaderId: p.uploaderId,
+            mediaType: p.mediaType,
+            fileUrl: p.processedFileKey
+                ? `/api/v1/gallery/media/${p.id}/file?variant=processed`
+                : p.fileUrl,
+            thumbnailUrl: p.processedFileKey
+                ? `/api/v1/gallery/media/${p.id}/file?variant=thumbnail`
+                : p.fileUrl,
+            caption: p.caption,
+            category: p.category,
+            eventName: p.eventName,
+            hasMinors: p.hasMinors,
+            status: p.status,
+            verificationStatus: p.verificationStatus,
+            rejectionReason: p.rejectionReason,
+            allowDownload: !p.hasMinors,
+            createdAt: p.createdAt,
+            updatedAt: p.updatedAt,
+        }));
         return {
+            restricted: false,
             profile: (0, privacy_util_1.serializeMember)(member, viewer),
             community: {
                 posts: approvedPosts,
                 groups: publicGroups.map((gm) => gm.group),
                 resources: approvedResources,
+                photos: serializedPhotos,
             },
         };
     }
@@ -274,6 +410,12 @@ let MembersService = class MembersService {
                 },
                 memberSkills: {
                     include: { skill: { select: { id: true, name: true, category: true } } },
+                },
+                verificationRequests: {
+                    where: { status: { in: ['submitted', 'ready_for_review'] } },
+                    select: { id: true, pathway: true, status: true, createdAt: true },
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
                 },
             },
         });
@@ -516,6 +658,12 @@ let MembersService = class MembersService {
                 memberSkills: {
                     include: { skill: { select: { id: true, name: true, category: true } } },
                 },
+                verificationRequests: {
+                    where: { status: { in: ['submitted', 'ready_for_review'] } },
+                    select: { id: true, pathway: true, status: true, createdAt: true },
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                },
             },
         });
         await this.prisma.auditLog.create({
@@ -528,6 +676,129 @@ let MembersService = class MembersService {
             },
         });
         return (0, privacy_util_1.serializeMember)(updated, actor);
+    }
+    async resetToDefaultPassword(memberId, actor) {
+        const target = await this.prisma.member.findFirst({
+            where: { id: memberId, deletedAt: null },
+            include: { church: { select: { id: true, name: true } } },
+        });
+        if (!target)
+            throw new common_1.NotFoundException('Member not found');
+        if (!actor.isPlatformAdmin) {
+            const allowedBranchId = actor.administeredChurchIds.length > 0 ? actor.administeredChurchIds[0] : actor.churchId;
+            if (target.churchId !== allowedBranchId) {
+                throw new common_1.ForbiddenException('You can only reset passwords for members belonging to your own church');
+            }
+        }
+        const passwordHash = await bcrypt.hash(DEFAULT_RESET_PASSWORD, 12);
+        await this.prisma.$transaction([
+            this.prisma.member.update({
+                where: { id: target.id },
+                data: { passwordHash },
+            }),
+            this.prisma.session.updateMany({
+                where: { memberId: target.id, revokedAt: null },
+                data: { revokedAt: new Date() },
+            }),
+            this.prisma.notification.create({
+                data: {
+                    memberId: target.id,
+                    type: 'password_reset_by_admin',
+                    subjectType: 'member',
+                    subjectId: target.id,
+                    title: 'Password Reset by Administrator',
+                    body: 'An administrator has reset your password to the temporary default. Sign in to set a new password.',
+                },
+            }),
+            this.prisma.auditLog.create({
+                data: {
+                    actorId: actor.id,
+                    action: 'member.password_reset_default',
+                    entityType: 'member',
+                    entityId: target.id,
+                    metadata: { churchId: target.churchId },
+                },
+            }),
+        ]);
+        return {
+            reset: true,
+            memberId: target.id,
+            fullName: `${target.firstName} ${target.surname}`.trim(),
+            email: target.email,
+            phone: target.phone,
+            temporaryPassword: DEFAULT_RESET_PASSWORD,
+        };
+    }
+    async uploadMyAvatar(user, file) {
+        if (!file || !file.buffer || file.buffer.length === 0) {
+            throw new common_1.BadRequestException('Please select an image file to upload.');
+        }
+        await (0, media_processor_util_1.validateJpegOrPngImage)(file.buffer, file.mimetype, file.originalname);
+        let jpegBuffer;
+        try {
+            jpegBuffer = await (0, sharp_1.default)(file.buffer, { failOn: 'error' })
+                .rotate()
+                .resize(512, 512, { fit: 'cover' })
+                .jpeg({ quality: 85 })
+                .toBuffer();
+        }
+        catch {
+            throw new common_1.BadRequestException('Invalid or corrupted image file.');
+        }
+        const relKey = path.join('avatars', `${user.id}.jpg`).replace(/\\/g, '/');
+        const absDir = path.join(media_processor_util_1.MEDIA_STORAGE_ROOT, 'avatars');
+        await fs.mkdir(absDir, { recursive: true });
+        await fs.writeFile((0, media_processor_util_1.resolveSafeStoragePath)(relKey), jpegBuffer);
+        const photoUrl = `/api/v1/members/${user.id}/avatar?v=${Date.now()}`;
+        const updated = await this.prisma.member.update({
+            where: { id: user.id },
+            data: { photoUrl },
+            include: {
+                church: true,
+                socialLinks: true,
+                memberIndustries: {
+                    include: { industry: { select: { id: true, name: true } } },
+                },
+                memberSkills: {
+                    include: { skill: { select: { id: true, name: true, category: true } } },
+                },
+                verificationRequests: {
+                    where: { status: { in: ['submitted', 'ready_for_review'] } },
+                    select: { id: true, pathway: true, status: true, createdAt: true },
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                },
+            },
+        });
+        return (0, privacy_util_1.serializeMember)(updated, user);
+    }
+    async sendMemberAvatar(memberId, res, viewer) {
+        const member = await this.prisma.member.findFirst({
+            where: { id: memberId, deletedAt: null, deactivatedAt: null },
+            select: { id: true, churchId: true, profileVisibility: true, photoUrl: true },
+        });
+        if (!member) {
+            throw new common_1.NotFoundException('Member not found');
+        }
+        const isSelf = viewer?.id === memberId;
+        const isPlatformAdmin = Boolean(viewer?.isPlatformAdmin);
+        const isOwnChurchAdmin = Boolean(viewer?.administeredChurchIds?.includes(member.churchId));
+        if (member.profileVisibility === client_1.ProfileVisibility.private &&
+            !isSelf &&
+            !isPlatformAdmin &&
+            !isOwnChurchAdmin) {
+            throw new common_1.ForbiddenException('This profile picture is private.');
+        }
+        const absPath = (0, media_processor_util_1.resolveSafeStoragePath)(path.join('avatars', `${member.id}.jpg`).replace(/\\/g, '/'));
+        try {
+            await fs.access(absPath);
+            res.setHeader('Content-Type', 'image/jpeg');
+            res.setHeader('Cache-Control', 'public, max-age=300');
+            return res.sendFile(absPath);
+        }
+        catch {
+            throw new common_1.NotFoundException('Profile picture not uploaded');
+        }
     }
 };
 exports.MembersService = MembersService;

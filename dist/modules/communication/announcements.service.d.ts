@@ -40,12 +40,12 @@ export declare class AnnouncementsService {
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
+        body: string | null;
         audience: import(".prisma/client").$Enums.Audience;
         authorId: string;
         category: import(".prisma/client").$Enums.PostCategory;
         audienceChurchId: string | null;
         audienceGroupId: string | null;
-        body: string | null;
         isOfficial: boolean;
         publisherLabel: string | null;
         isPinned: boolean;
@@ -91,12 +91,12 @@ export declare class AnnouncementsService {
         createdAt: Date;
         updatedAt: Date;
         deletedAt: Date | null;
+        body: string | null;
         audience: import(".prisma/client").$Enums.Audience;
         authorId: string;
         category: import(".prisma/client").$Enums.PostCategory;
         audienceChurchId: string | null;
         audienceGroupId: string | null;
-        body: string | null;
         isOfficial: boolean;
         publisherLabel: string | null;
         isPinned: boolean;
@@ -165,9 +165,9 @@ export declare class AnnouncementsService {
             createdAt: Date;
             updatedAt: Date;
             memberId: string;
-            body: string;
             subjectType: string | null;
             subjectId: string | null;
+            body: string;
             readAt: Date | null;
         }[];
     }>;
@@ -178,9 +178,9 @@ export declare class AnnouncementsService {
         createdAt: Date;
         updatedAt: Date;
         memberId: string;
-        body: string;
         subjectType: string | null;
         subjectId: string | null;
+        body: string;
         readAt: Date | null;
     }>;
     markAllNotificationsRead(user: AuthenticatedUser): Promise<{
