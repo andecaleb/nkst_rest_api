@@ -5,12 +5,26 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  AlbumStatus,
   Audience,
   ChurchStatus,
+  MediaItemType,
+  MediaVerificationStatus,
+  PhotoStatus,
   PostStatus,
+  ProfileVisibility,
   ResourceStatus,
   VerificationState,
 } from '@prisma/client';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import sharp from 'sharp';
+import type { Response } from 'express';
+import {
+  MEDIA_STORAGE_ROOT,
+  resolveSafeStoragePath,
+  validateJpegOrPngImage,
+} from '../events/gallery/media-processor.util';
 import { PrismaService } from '../../database/prisma.service';
 import {
   ChangeChurchDto,
@@ -24,6 +38,9 @@ import { AuthenticatedUser } from '../../common/decorators/current-user.decorato
 import { calculateAge, serializeMember } from '../../common/utils/privacy.util';
 import { buildPaginationMeta } from '../../common/utils/pagination.util';
 import { ROLES } from '../../common/constants/roles.constant';
+import * as bcrypt from 'bcryptjs';
+
+const DEFAULT_RESET_PASSWORD = 'NKST_123456_USR';
 
 @Injectable()
 export class MembersService {
@@ -52,6 +69,15 @@ export class MembersService {
 
     if (query.verificationState) {
       where.verificationState = query.verificationState;
+    }
+
+    if (query.verificationPathway) {
+      where.verificationRequests = {
+        some: {
+          pathway: query.verificationPathway,
+          status: { in: ['submitted', 'ready_for_review'] },
+        },
+      };
     }
 
     if (query.employmentStatus) {
@@ -90,6 +116,12 @@ export class MembersService {
         },
         memberSkills: {
           include: { skill: { select: { id: true, name: true, category: true } } },
+        },
+        verificationRequests: {
+          where: { status: { in: ['submitted', 'ready_for_review'] } },
+          select: { id: true, pathway: true, status: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
         },
       },
       orderBy: [{ firstName: 'asc' }, { surname: 'asc' }],
@@ -151,10 +183,21 @@ export class MembersService {
         memberSkills: {
           include: { skill: { select: { id: true, name: true, category: true } } },
         },
+        verificationRequests: {
+          where: { status: { in: ['submitted', 'ready_for_review'] } },
+          select: { id: true, pathway: true, status: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
       },
     });
     if (!member) throw new NotFoundException('Member not found');
-    return serializeMember(member, user);
+    return {
+      ...serializeMember(member, user),
+      roles: user.roles,
+      administeredChurchIds: user.administeredChurchIds,
+      regionId: user.regionId ?? member.church?.regionId ?? null,
+    };
   }
 
   /**
@@ -173,50 +216,133 @@ export class MembersService {
         memberSkills: {
           include: { skill: { select: { id: true, name: true, category: true } } },
         },
+        verificationRequests: {
+          where: { status: { in: ['submitted', 'ready_for_review'] } },
+          select: { id: true, pathway: true, status: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
       },
     });
     if (!member) throw new NotFoundException('Member not found');
 
-    const [approvedPosts, publicGroups, approvedResources] = await Promise.all([
-      this.prisma.post.findMany({
-        where: {
-          authorId: memberId,
-          status: PostStatus.approved,
-          deletedAt: null,
-          ...(viewer?.id === memberId || viewer?.isPlatformAdmin
-            ? {}
-            : {
-                OR: [
-                  { audience: Audience.general },
-                  ...(viewer
-                    ? [{ audience: Audience.church, audienceChurchId: viewer.churchId }]
-                    : []),
-                ],
-              }),
+    const isSelf = viewer?.id === memberId;
+    const isPlatformAdmin = Boolean(viewer?.isPlatformAdmin);
+    const isOwnChurchAdmin = Boolean(
+      viewer?.administeredChurchIds?.includes(member.churchId),
+    );
+    const isRestricted =
+      member.profileVisibility === ProfileVisibility.private &&
+      !isSelf &&
+      !isPlatformAdmin &&
+      !isOwnChurchAdmin;
+
+    if (isRestricted) {
+      return {
+        restricted: true,
+        profile: serializeMember(member, viewer),
+        community: {
+          posts: [],
+          groups: [],
+          resources: [],
+          photos: [],
         },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-      this.prisma.groupMember.findMany({
-        where: {
-          memberId,
-          group: { visibility: 'public', status: 'active', deletedAt: null },
-        },
-        include: { group: { select: { id: true, name: true, scope: true, visibility: true } } },
-      }),
-      this.prisma.resource.findMany({
-        where: { ownerId: memberId, status: ResourceStatus.approved, deletedAt: null },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-    ]);
+      };
+    }
+
+    const isBlockedUser =
+      member.verificationState === VerificationState.suspended &&
+      typeof member.suspensionReason === 'string' &&
+      member.suspensionReason.startsWith('[BLOCKED]');
+
+    const [approvedPosts, publicGroups, approvedResources, visiblePhotos] =
+      await Promise.all([
+        this.prisma.post.findMany({
+          where: {
+            authorId: memberId,
+            status: PostStatus.approved,
+            deletedAt: null,
+            ...(viewer?.id === memberId || viewer?.isPlatformAdmin
+              ? {}
+              : {
+                  OR: [
+                    { audience: Audience.general },
+                    ...(viewer
+                      ? [{ audience: Audience.church, audienceChurchId: viewer.churchId }]
+                      : []),
+                  ],
+                }),
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        }),
+        this.prisma.groupMember.findMany({
+          where: {
+            memberId,
+            group: { visibility: 'public', status: 'active', deletedAt: null },
+          },
+          include: { group: { select: { id: true, name: true, scope: true, visibility: true } } },
+        }),
+        this.prisma.resource.findMany({
+          where: { ownerId: memberId, status: ResourceStatus.approved, deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        }),
+        isBlockedUser && !isSelf && !isPlatformAdmin && !isOwnChurchAdmin
+          ? Promise.resolve([])
+          : this.prisma.photo.findMany({
+              where: {
+                uploaderId: memberId,
+                deletedAt: null,
+                mediaType: MediaItemType.IMAGE,
+                ...(isSelf || isPlatformAdmin || isOwnChurchAdmin
+                  ? {}
+                  : {
+                      status: PhotoStatus.approved,
+                      verificationStatus: MediaVerificationStatus.VERIFIED,
+                      OR: [
+                        { albumId: null },
+                        { album: { status: AlbumStatus.ACTIVE, deletedAt: null } },
+                      ],
+                    }),
+              },
+              orderBy: { createdAt: 'desc' },
+              take: 10,
+            }),
+      ]);
+
+    const serializedPhotos = visiblePhotos.map((p) => ({
+      id: p.id,
+      albumId: p.albumId,
+      churchId: p.churchId,
+      uploaderId: p.uploaderId,
+      mediaType: p.mediaType,
+      fileUrl: p.processedFileKey
+        ? `/api/v1/gallery/media/${p.id}/file?variant=processed`
+        : p.fileUrl,
+      thumbnailUrl: p.processedFileKey
+        ? `/api/v1/gallery/media/${p.id}/file?variant=thumbnail`
+        : p.fileUrl,
+      caption: p.caption,
+      category: p.category,
+      eventName: p.eventName,
+      hasMinors: p.hasMinors,
+      status: p.status,
+      verificationStatus: p.verificationStatus,
+      rejectionReason: p.rejectionReason,
+      allowDownload: !p.hasMinors,
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+    }));
 
     return {
+      restricted: false,
       profile: serializeMember(member, viewer),
       community: {
         posts: approvedPosts,
         groups: publicGroups.map((gm) => gm.group),
         resources: approvedResources,
+        photos: serializedPhotos,
       },
     };
   }
@@ -312,6 +438,12 @@ export class MembersService {
         },
         memberSkills: {
           include: { skill: { select: { id: true, name: true, category: true } } },
+        },
+        verificationRequests: {
+          where: { status: { in: ['submitted', 'ready_for_review'] } },
+          select: { id: true, pathway: true, status: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
         },
       },
     });
@@ -613,6 +745,12 @@ export class MembersService {
         memberSkills: {
           include: { skill: { select: { id: true, name: true, category: true } } },
         },
+        verificationRequests: {
+          where: { status: { in: ['submitted', 'ready_for_review'] } },
+          select: { id: true, pathway: true, status: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
       },
     });
 
@@ -627,5 +765,155 @@ export class MembersService {
     });
 
     return serializeMember(updated, actor);
+  }
+
+  async resetToDefaultPassword(memberId: string, actor: AuthenticatedUser) {
+    const target = await this.prisma.member.findFirst({
+      where: { id: memberId, deletedAt: null },
+      include: { church: { select: { id: true, name: true } } },
+    });
+    if (!target) throw new NotFoundException('Member not found');
+
+    if (!actor.isPlatformAdmin) {
+      const allowedBranchId =
+        actor.administeredChurchIds.length > 0 ? actor.administeredChurchIds[0] : actor.churchId;
+      if (target.churchId !== allowedBranchId) {
+        throw new ForbiddenException(
+          'You can only reset passwords for members belonging to your own church',
+        );
+      }
+    }
+
+    const passwordHash = await bcrypt.hash(DEFAULT_RESET_PASSWORD, 12);
+
+    await this.prisma.$transaction([
+      this.prisma.member.update({
+        where: { id: target.id },
+        data: { passwordHash },
+      }),
+      this.prisma.session.updateMany({
+        where: { memberId: target.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+      this.prisma.notification.create({
+        data: {
+          memberId: target.id,
+          type: 'password_reset_by_admin',
+          subjectType: 'member',
+          subjectId: target.id,
+          title: 'Password Reset by Administrator',
+          body: 'An administrator has reset your password to the temporary default. Sign in to set a new password.',
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId: actor.id,
+          action: 'member.password_reset_default',
+          entityType: 'member',
+          entityId: target.id,
+          metadata: { churchId: target.churchId },
+        },
+      }),
+    ]);
+
+    return {
+      reset: true,
+      memberId: target.id,
+      fullName: `${target.firstName} ${target.surname}`.trim(),
+      email: target.email,
+      phone: target.phone,
+      temporaryPassword: DEFAULT_RESET_PASSWORD,
+    };
+  }
+
+  async uploadMyAvatar(
+    user: AuthenticatedUser,
+    file?: { originalname: string; mimetype: string; buffer: Buffer },
+  ) {
+    if (!file || !file.buffer || file.buffer.length === 0) {
+      throw new BadRequestException('Please select an image file to upload.');
+    }
+
+    await validateJpegOrPngImage(file.buffer, file.mimetype, file.originalname);
+
+    let jpegBuffer: Buffer;
+    try {
+      jpegBuffer = await sharp(file.buffer, { failOn: 'error' })
+        .rotate()
+        .resize(512, 512, { fit: 'cover' })
+        .jpeg({ quality: 85 })
+        .toBuffer();
+    } catch {
+      throw new BadRequestException('Invalid or corrupted image file.');
+    }
+
+    const relKey = path.join('avatars', `${user.id}.jpg`).replace(/\\/g, '/');
+    const absDir = path.join(MEDIA_STORAGE_ROOT, 'avatars');
+    await fs.mkdir(absDir, { recursive: true });
+    await fs.writeFile(resolveSafeStoragePath(relKey), jpegBuffer);
+
+    const photoUrl = `/api/v1/members/${user.id}/avatar?v=${Date.now()}`;
+    const updated = await this.prisma.member.update({
+      where: { id: user.id },
+      data: { photoUrl },
+      include: {
+        church: true,
+        socialLinks: true,
+        memberIndustries: {
+          include: { industry: { select: { id: true, name: true } } },
+        },
+        memberSkills: {
+          include: { skill: { select: { id: true, name: true, category: true } } },
+        },
+        verificationRequests: {
+          where: { status: { in: ['submitted', 'ready_for_review'] } },
+          select: { id: true, pathway: true, status: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    return serializeMember(updated, user);
+  }
+
+  async sendMemberAvatar(
+    memberId: string,
+    res: Response,
+    viewer?: AuthenticatedUser,
+  ) {
+    const member = await this.prisma.member.findFirst({
+      where: { id: memberId, deletedAt: null, deactivatedAt: null },
+      select: { id: true, churchId: true, profileVisibility: true, photoUrl: true },
+    });
+    if (!member) {
+      throw new NotFoundException('Member not found');
+    }
+
+    const isSelf = viewer?.id === memberId;
+    const isPlatformAdmin = Boolean(viewer?.isPlatformAdmin);
+    const isOwnChurchAdmin = Boolean(
+      viewer?.administeredChurchIds?.includes(member.churchId),
+    );
+    if (
+      member.profileVisibility === ProfileVisibility.private &&
+      !isSelf &&
+      !isPlatformAdmin &&
+      !isOwnChurchAdmin
+    ) {
+      throw new ForbiddenException('This profile picture is private.');
+    }
+
+    const absPath = resolveSafeStoragePath(
+      path.join('avatars', `${member.id}.jpg`).replace(/\\/g, '/'),
+    );
+    try {
+      await fs.access(absPath);
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.sendFile(absPath);
+    } catch {
+      throw new NotFoundException('Profile picture not uploaded');
+    }
   }
 }

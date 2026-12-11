@@ -7,10 +7,13 @@ import {
 import { ChurchStatus, PhotoStatus, PostStatus, ResourceStatus, VerificationState } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import {
+  AddAdminAssignmentDto,
   AssignChurchAdminDto,
   CreateChurchDto,
+  CreateRegionDto,
   FilterChurchesDto,
   UpdateChurchDto,
+  UpdateRegionDto,
 } from './dto/church.dto';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { buildPaginationMeta } from '../../common/utils/pagination.util';
@@ -44,11 +47,13 @@ export class IdentityService {
     if (query.lga) where.lga = { equals: query.lga, mode: 'insensitive' };
     if (query.town) where.town = { contains: query.town, mode: 'insensitive' };
     if (query.status) where.status = query.status;
+    if (query.regionId) where.regionId = query.regionId;
 
     const [items, total] = await Promise.all([
       this.prisma.church.findMany({
         where,
         include: {
+          region: { select: { id: true, name: true, levelLabel: true, parentId: true } },
           adminMember: {
             select: {
               id: true,
@@ -137,7 +142,7 @@ export class IdentityService {
             deletedAt: null,
           },
           include: { author: true, media: true },
-          orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
+          orderBy: { createdAt: 'desc' },
           take: 5,
         }),
         this.prisma.photo.findMany({
@@ -221,15 +226,16 @@ export class IdentityService {
     }
 
     const isPlatformAdmin = user.isPlatformAdmin;
-    const isChurchAdmin = church.adminMemberId === user.id;
+    const isChurchAdmin =
+      church.adminMemberId === user.id || user.administeredChurchIds.includes(churchId);
 
     if (!isPlatformAdmin && !isChurchAdmin) {
       throw new ForbiddenException('Only the Platform Admin or this church admin can update church details');
     }
 
-    if (!isPlatformAdmin && (dto.name || dto.state || dto.lga || dto.status)) {
+    if (!isPlatformAdmin && (dto.name || dto.state || dto.lga || dto.status || dto.regionId)) {
       throw new ForbiddenException(
-        'Only the Platform Admin may change church name, state, LGA, or status (CHR-09)',
+        'Only the Platform Admin may change church name, state, LGA, region, or status (CHR-09)',
       );
     }
 
@@ -271,6 +277,12 @@ export class IdentityService {
         where: { id: churchId },
         data: { adminMemberId: member.id },
         include: { adminMember: true },
+      });
+
+      await tx.adminAssignment.upsert({
+        where: { userId_churchId: { userId: member.id, churchId } },
+        update: { assignedById: actorId },
+        create: { userId: member.id, churchId, assignedById: actorId },
       });
 
       if (churchAdminRole) {
@@ -337,5 +349,197 @@ export class IdentityService {
     });
 
     return updated;
+  }
+
+  async listRegions(includeInactive = false) {
+    return this.prisma.region.findMany({
+      where: includeInactive ? {} : { isActive: true },
+      include: {
+        parent: { select: { id: true, name: true, levelLabel: true } },
+        _count: { select: { churches: true, children: true } },
+      },
+      orderBy: [{ levelLabel: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  async createRegion(dto: CreateRegionDto, actorId: string) {
+    if (dto.parentId) {
+      const parent = await this.prisma.region.findUnique({ where: { id: dto.parentId } });
+      if (!parent) throw new NotFoundException('Parent region not found');
+    }
+    const region = await this.prisma.region.create({
+      data: {
+        name: dto.name.trim(),
+        code: dto.code?.trim() || null,
+        levelLabel: dto.levelLabel?.trim() || 'Region',
+        parentId: dto.parentId ?? null,
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action: 'region:create',
+        entityType: 'region',
+        entityId: region.id,
+        metadata: { name: region.name, levelLabel: region.levelLabel, parentId: region.parentId },
+      },
+    });
+    return region;
+  }
+
+  async updateRegion(regionId: string, dto: UpdateRegionDto, actorId: string) {
+    const existing = await this.prisma.region.findUnique({ where: { id: regionId } });
+    if (!existing) throw new NotFoundException('Region not found');
+    if (dto.parentId === regionId) {
+      throw new ForbiddenException('Region cannot be its own parent');
+    }
+    const updated = await this.prisma.region.update({
+      where: { id: regionId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.levelLabel !== undefined ? { levelLabel: dto.levelLabel.trim() } : {}),
+        ...(dto.parentId !== undefined ? { parentId: dto.parentId } : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action: 'region:update',
+        entityType: 'region',
+        entityId: regionId,
+        metadata: dto as any,
+      },
+    });
+    return updated;
+  }
+
+  async deleteRegion(regionId: string, actorId: string) {
+    const existing = await this.prisma.region.findUnique({ where: { id: regionId } });
+    if (!existing) throw new NotFoundException('Region not found');
+
+    const [unlinked] = await this.prisma.$transaction([
+      this.prisma.church.updateMany({
+        where: { regionId },
+        data: { regionId: null },
+      }),
+      this.prisma.region.updateMany({
+        where: { parentId: regionId },
+        data: { parentId: existing.parentId },
+      }),
+      this.prisma.region.delete({
+        where: { id: regionId },
+      }),
+    ]);
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action: 'region:delete',
+        entityType: 'region',
+        entityId: regionId,
+        metadata: { name: existing.name, unlinkedChurchesCount: unlinked.count },
+      },
+    });
+
+    return {
+      deleted: true,
+      id: regionId,
+      unlinkedChurchesCount: unlinked.count,
+    };
+  }
+
+  async listAdminAssignments(churchId: string) {
+    const church = await this.prisma.church.findFirst({ where: { id: churchId, deletedAt: null } });
+    if (!church) throw new NotFoundException('Church not found');
+    const assignments = await this.prisma.adminAssignment.findMany({
+      where: { churchId },
+      include: { user: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return assignments.map((a) => ({
+      id: a.id,
+      userId: a.userId,
+      churchId: a.churchId,
+      createdAt: a.createdAt,
+      user: serializeMemberCard(a.user),
+    }));
+  }
+
+  async addAdminAssignment(churchId: string, dto: AddAdminAssignmentDto, actorId: string) {
+    const [church, member, churchAdminRole] = await Promise.all([
+      this.prisma.church.findFirst({ where: { id: churchId, deletedAt: null } }),
+      this.prisma.member.findFirst({ where: { id: dto.userId, deletedAt: null } }),
+      this.prisma.role.findUnique({ where: { name: ROLES.CHURCH_ADMIN } }),
+    ]);
+    if (!church) throw new NotFoundException('Church not found');
+    if (!member) throw new NotFoundException('Member not found');
+
+    const assignment = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.adminAssignment.upsert({
+        where: { userId_churchId: { userId: dto.userId, churchId } },
+        update: { assignedById: actorId },
+        create: { userId: dto.userId, churchId, assignedById: actorId },
+        include: { user: true },
+      });
+
+      if (churchAdminRole) {
+        const existingRole = await tx.memberRole.findFirst({
+          where: { memberId: dto.userId, roleId: churchAdminRole.id, churchId },
+        });
+        if (!existingRole) {
+          await tx.memberRole.create({
+            data: {
+              memberId: dto.userId,
+              roleId: churchAdminRole.id,
+              churchId,
+              assignedBy: actorId,
+            },
+          });
+        }
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'church:admin_assignment_add',
+          entityType: 'church',
+          entityId: churchId,
+          metadata: { userId: dto.userId },
+        },
+      });
+      return created;
+    });
+
+    return {
+      ...assignment,
+      user: serializeMemberCard(assignment.user),
+    };
+  }
+
+  async removeAdminAssignment(churchId: string, userId: string, actorId: string) {
+    const existing = await this.prisma.adminAssignment.findUnique({
+      where: { userId_churchId: { userId, churchId } },
+    });
+    if (!existing) throw new NotFoundException('Admin assignment not found');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.adminAssignment.delete({ where: { id: existing.id } });
+      await tx.church.updateMany({
+        where: { id: churchId, adminMemberId: userId },
+        data: { adminMemberId: null },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'church:admin_assignment_remove',
+          entityType: 'church',
+          entityId: churchId,
+          metadata: { userId },
+        },
+      });
+    });
+
+    return { removed: true, churchId, userId };
   }
 }

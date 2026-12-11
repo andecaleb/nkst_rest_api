@@ -1,5 +1,19 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { MembersService } from './members.service';
 import {
   ChangeChurchDto,
@@ -51,6 +65,22 @@ export class MembersController {
   }
 
   @ApiBearerAuth()
+  @Post('me/photo')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
+  @ApiOperation({ summary: 'Upload and save own profile display picture' })
+  uploadMyPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file: { originalname: string; mimetype: string; buffer: Buffer },
+  ) {
+    return this.membersService.uploadMyAvatar(user, file);
+  }
+
+  @ApiBearerAuth()
   @Patch('me/privacy')
   @ApiOperation({ summary: 'Toggle public/private profile visibility (PRIV-01, PRIV-02)' })
   togglePrivacy(@CurrentUser() user: AuthenticatedUser, @Body() dto: TogglePrivacyDto) {
@@ -82,6 +112,17 @@ export class MembersController {
   }
 
   @Public()
+  @Get(':memberId/avatar')
+  @ApiOperation({ summary: 'Serve member profile display picture if visible' })
+  getMemberAvatar(
+    @Param('memberId', UuidValidationPipe) memberId: string,
+    @Res() res: Response,
+    @CurrentUser() viewer?: AuthenticatedUser,
+  ) {
+    return this.membersService.sendMemberAvatar(memberId, res, viewer);
+  }
+
+  @Public()
   @Get(':memberId')
   @ApiOperation({ summary: 'View member profile respecting privacy masking (PRO-01..04, PRIV-03)' })
   getMemberProfile(
@@ -101,6 +142,19 @@ export class MembersController {
     @CurrentUser() actor: AuthenticatedUser,
   ) {
     return this.membersService.updateMemberByBranchLeader(memberId, dto, actor);
+  }
+
+  @ApiBearerAuth()
+  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_EDIT, { allowPlatformAdmin: true })
+  @Post(':memberId/reset-default-password')
+  @ApiOperation({
+    summary: 'Reset a member password to temporary default NKST_123456_USR (requires members.edit)',
+  })
+  resetMemberDefaultPassword(
+    @Param('memberId', UuidValidationPipe) memberId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.membersService.resetToDefaultPassword(memberId, actor);
   }
 
   @ApiBearerAuth()

@@ -4,6 +4,7 @@ import {
   Gender,
   ProfileVisibility,
   SkillExperienceLevel,
+  VerificationPathway,
   VerificationState,
 } from '@prisma/client';
 import {
@@ -40,6 +41,11 @@ export class FilterMembersDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(VerificationState)
   verificationState?: VerificationState;
+
+  @ApiPropertyOptional({ enum: VerificationPathway })
+  @IsOptional()
+  @IsEnum(VerificationPathway)
+  verificationPathway?: VerificationPathway;
 
   @ApiPropertyOptional({ enum: EmploymentStatus })
   @IsOptional()

@@ -14,6 +14,7 @@ import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../database/prisma.service';
 import {
+  ChangePasswordDto,
   LoginDto,
   RefreshTokenDto,
   RegisterDto,
@@ -25,6 +26,8 @@ import {
 import { SocialAuthVerifierService } from './social-auth-verifier.service';
 import { serializeMember } from '../../common/utils/privacy.util';
 import { ROLES } from '../../common/constants/roles.constant';
+
+export const DEFAULT_RESET_PASSWORD = 'NKST_123456_USR';
 
 @Injectable()
 export class AuthService {
@@ -96,7 +99,7 @@ export class AuthService {
     const otpCode = await this.createOtpToken(member.id, channel, TokenPurpose.account_verify);
 
     return {
-      message: `Registration successful. Verify your ${channel} using the OTP code to activate your account.`,
+      message: `Registration successful. You can sign in and request church verification immediately; ${channel} OTP verification is optional.`,
       member: serializeMember(member, {
         id: member.id,
         email: member.email,
@@ -165,13 +168,11 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    if (!member.emailVerifiedAt && !member.phoneVerifiedAt) {
-      throw new ForbiddenException(
-        'Please verify your email or phone number before logging in (MEM-05)',
-      );
-    }
-
-    return this.completeMemberLogin(member, dto.deviceInfo, ipAddress);
+    const loginResult = await this.completeMemberLogin(member, dto.deviceInfo, ipAddress);
+    return {
+      ...loginResult,
+      mustChangePassword: dto.password === DEFAULT_RESET_PASSWORD,
+    };
   }
 
   /**
@@ -261,6 +262,16 @@ export class AuthService {
   }
 
   private async completeMemberLogin(member: any, deviceInfo?: string, ipAddress?: string) {
+    if (
+      member.verificationState === VerificationState.suspended &&
+      typeof member.suspensionReason === 'string' &&
+      member.suspensionReason.startsWith('[BLOCKED]')
+    ) {
+      throw new ForbiddenException(
+        'Your account has been blocked from the platform by an administrator.',
+      );
+    }
+
     // AUTH-04: Reactivate deactivated account on login
     let reactivated = false;
     if (member.deactivatedAt) {
@@ -387,16 +398,62 @@ export class AuthService {
   }
 
   /**
-   * AUTH-02: Request password recovery OTP.
+   * AUTH-02: Request password recovery OTP / Admin default password reset.
    */
   async requestPasswordReset(dto: RequestOtpDto) {
     const member = await this.findByIdentifier(dto.identifier);
     if (!member) {
-      return { message: 'If an account matches that identifier, a reset code has been sent.' };
+      return {
+        requested: true,
+        message: 'If an account matches that identifier, your Admin has been notified to reset your password.',
+      };
     }
     const otpCode = await this.createOtpToken(member.id, dto.channel, TokenPurpose.password_reset);
+
+    const recipientIds = new Set<string>();
+    if (member.church?.adminMemberId && member.church.adminMemberId !== member.id) {
+      recipientIds.add(member.church.adminMemberId);
+    }
+    const platformAdmins = await this.prisma.member.findMany({
+      where: { isPlatformAdmin: true, deletedAt: null },
+      select: { id: true },
+    });
+    for (const pa of platformAdmins) {
+      if (pa.id !== member.id) recipientIds.add(pa.id);
+    }
+
+    await this.prisma.$transaction([
+      ...Array.from(recipientIds).map((adminId) =>
+        this.prisma.notification.create({
+          data: {
+            memberId: adminId,
+            type: 'password_reset_requested',
+            subjectType: 'member',
+            subjectId: member.id,
+            title: 'Password Reset Requested',
+            body: `${member.firstName} ${member.surname} (${member.phone || member.email}) requested a password reset. Default to ${DEFAULT_RESET_PASSWORD} and share by phone.`,
+          },
+        }),
+      ),
+      this.prisma.auditLog.create({
+        data: {
+          actorId: member.id,
+          action: 'auth.password_reset_requested',
+          entityType: 'member',
+          entityId: member.id,
+          metadata: {
+            identifier: dto.identifier,
+            channel: dto.channel,
+            churchId: member.churchId,
+          },
+        },
+      }),
+    ]);
+
     return {
-      message: 'If an account matches that identifier, a reset code has been sent.',
+      requested: true,
+      message:
+        'Password reset request submitted. Contact your Admin (by phone) to set your password to the default temporary password.',
       ...(process.env.NODE_ENV !== 'production' ? { devOtp: otpCode } : {}),
     };
   }
@@ -425,6 +482,37 @@ export class AuthService {
     ]);
 
     return { message: 'Password has been reset. Please log in with your new password.' };
+  }
+
+  /**
+   * Change password for an authenticated member (required when logging in with DEFAULT_RESET_PASSWORD).
+   */
+  async changePassword(memberId: string, dto: ChangePasswordDto) {
+    if (dto.newPassword === DEFAULT_RESET_PASSWORD) {
+      throw new BadRequestException(
+        `New password cannot be the temporary default password (${DEFAULT_RESET_PASSWORD}).`,
+      );
+    }
+
+    const member = await this.prisma.member.findUnique({ where: { id: memberId } });
+    if (!member || member.deletedAt) {
+      throw new NotFoundException('Account not found');
+    }
+
+    if (dto.currentPassword && dto.currentPassword.length > 0) {
+      const valid = await bcrypt.compare(dto.currentPassword, member.passwordHash);
+      if (!valid) {
+        throw new UnauthorizedException('Current password is incorrect');
+      }
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+    await this.prisma.member.update({
+      where: { id: member.id },
+      data: { passwordHash },
+    });
+
+    return { changed: true, message: 'Password updated successfully.' };
   }
 
   /**

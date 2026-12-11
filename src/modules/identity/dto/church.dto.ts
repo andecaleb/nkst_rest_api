@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ChurchStatus } from '@prisma/client';
 import {
   IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsNotEmpty,
@@ -67,6 +68,11 @@ export class CreateChurchDto {
   @IsOptional()
   @IsString()
   photoUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Optional configurable region/council ID' })
+  @IsOptional()
+  @IsUUID()
+  regionId?: string;
 }
 
 export class UpdateChurchDto {
@@ -130,6 +136,11 @@ export class UpdateChurchDto {
   @IsOptional()
   @IsEnum(ChurchStatus)
   status?: ChurchStatus;
+
+  @ApiPropertyOptional({ description: 'Platform Admin only: move church to another region' })
+  @IsOptional()
+  @IsUUID()
+  regionId?: string;
 }
 
 export class AssignChurchAdminDto {
@@ -163,4 +174,59 @@ export class FilterChurchesDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(ChurchStatus)
   status?: ChurchStatus;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  regionId?: string;
+}
+
+export class CreateRegionDto {
+  @ApiProperty({ example: 'Benue Central Region' })
+  @IsString()
+  @IsNotEmpty()
+  name: string;
+
+  @ApiPropertyOptional({ example: 'BENUE_CENTRAL' })
+  @IsOptional()
+  @IsString()
+  code?: string;
+
+  @ApiPropertyOptional({ example: 'Region' })
+  @IsOptional()
+  @IsString()
+  levelLabel?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  parentId?: string;
+}
+
+export class UpdateRegionDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  levelLabel?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  parentId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class AddAdminAssignmentDto {
+  @ApiProperty({ description: 'Member UUID to assign as Subadmin (Church Admin)' })
+  @IsUUID()
+  userId: string;
 }

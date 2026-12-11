@@ -41,6 +41,8 @@ export class MarketplaceController {
   @ApiQuery({ name: 'minPrice', type: Number, required: false })
   @ApiQuery({ name: 'maxPrice', type: Number, required: false })
   @ApiQuery({ name: 'sellerId', required: false })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiOperation({ summary: 'Browse active church marketplace listings (MKT-01..06)' })
   listListings(
     @Query('churchId') churchId?: string,
@@ -49,10 +51,12 @@ export class MarketplaceController {
     @Query('minPrice') minPrice?: number,
     @Query('maxPrice') maxPrice?: number,
     @Query('sellerId') sellerId?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
     @CurrentUser() viewer?: AuthenticatedUser,
   ) {
     return this.marketplaceService.listMarketplaceListings(
-      { churchId, category, format, minPrice, maxPrice, sellerId },
+      { churchId, category, format, minPrice, maxPrice, sellerId, page, limit },
       viewer,
     );
   }

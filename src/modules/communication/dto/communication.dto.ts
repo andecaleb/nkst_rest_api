@@ -140,6 +140,11 @@ export class FilterFeedDto extends PaginationQueryDto {
   @IsOptional()
   @IsUUID()
   groupId?: string;
+
+  @ApiPropertyOptional({ description: 'Filter home feed by Nigerian state (e.g. Rivers, Benue)' })
+  @IsOptional()
+  @IsString()
+  state?: string;
 }
 
 export class FilterAdminPostsDto extends FilterFeedDto {

@@ -238,18 +238,46 @@ export class OnboardingService {
   /**
    * VER-03: Church Admin verification queue (for their church); Platform Admin sees all.
    */
-  async getVerificationQueue(actor: AuthenticatedUser, churchId?: string) {
+  async getVerificationQueue(
+    actor: AuthenticatedUser,
+    churchId?: string,
+    pathway?: string,
+  ) {
     const where: any = {
       status: { in: [VerificationRequestStatus.submitted, VerificationRequestStatus.ready_for_review] },
     };
 
-    if (!actor.isPlatformAdmin) {
-      where.churchId =
-        actor.administeredChurchIds.length > 0
-          ? { in: actor.administeredChurchIds }
-          : actor.churchId;
-    } else if (churchId) {
-      where.churchId = churchId;
+    const canVerifyAll =
+      actor.isPlatformAdmin ||
+      (this.authorizationService
+        ? await this.authorizationService.can(actor, POSITION_PERMISSIONS.MEMBERS_VERIFY, {
+            branchId: actor.administeredChurchIds[0] ?? actor.churchId,
+            allowPlatformAdmin: true,
+          })
+        : actor.administeredChurchIds.length > 0);
+
+    if (!canVerifyAll) {
+      const isCatechismLeader = this.authorizationService
+        ? await this.authorizationService.isCatechismLeader(actor, actor.churchId)
+        : false;
+      if (!isCatechismLeader) {
+        throw new ForbiddenException('Missing required branch permission: members.verify');
+      }
+      where.pathway = VerificationPathway.catechism;
+      where.churchId = actor.churchId;
+    } else {
+      if (pathway) {
+        where.pathway = pathway;
+      }
+
+      if (!actor.isPlatformAdmin) {
+        where.churchId =
+          actor.administeredChurchIds.length > 0
+            ? { in: actor.administeredChurchIds }
+            : actor.churchId;
+      } else if (churchId) {
+        where.churchId = churchId;
+      }
     }
 
     const items = await this.prisma.verificationRequest.findMany({
@@ -283,7 +311,7 @@ export class OnboardingService {
     });
     if (!request) throw new NotFoundException('Verification request not found');
 
-    await this.assertCanReviewChurch(actor, request.churchId);
+    await this.assertCanReviewChurch(actor, request.churchId, request.pathway);
 
     if (
       request.pathway === VerificationPathway.acknowledgement &&
@@ -360,7 +388,7 @@ export class OnboardingService {
     });
     if (!request) throw new NotFoundException('Verification request not found');
 
-    await this.assertCanReviewChurch(actor, request.churchId);
+    await this.assertCanReviewChurch(actor, request.churchId, request.pathway);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const req = await tx.verificationRequest.update({
@@ -526,7 +554,11 @@ export class OnboardingService {
     return updated;
   }
 
-  private async assertCanReviewChurch(actor: AuthenticatedUser, churchId: string) {
+  private async assertCanReviewChurch(
+    actor: AuthenticatedUser,
+    churchId: string,
+    pathway?: VerificationPathway,
+  ) {
     if (actor.isPlatformAdmin) return;
     if (this.authorizationService) {
       const allowed = await this.authorizationService.can(
@@ -535,6 +567,13 @@ export class OnboardingService {
         { branchId: churchId, allowPlatformAdmin: true },
       );
       if (allowed) return;
+      if (pathway === VerificationPathway.catechism) {
+        const isCatechismLeader = await this.authorizationService.isCatechismLeader(
+          actor,
+          churchId,
+        );
+        if (isCatechismLeader) return;
+      }
     } else if (actor.administeredChurchIds.includes(churchId)) {
       return;
     }

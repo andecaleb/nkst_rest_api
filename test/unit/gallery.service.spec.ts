@@ -25,7 +25,7 @@ import { parseAndValidateVideoUrl } from '../../src/modules/events/gallery/video
 
 describe('Media Gallery (Unit)', () => {
   describe('processGalleryImage', () => {
-    it('encodes landscape image to AVIF while preserving natural 1600x900 dimensions', async () => {
+    it('encodes landscape PNG image to PNG while preserving natural 1600x900 dimensions', async () => {
       const landscape = await sharp({
         create: {
           width: 1600,
@@ -40,14 +40,15 @@ describe('Media Gallery (Unit)', () => {
       const result = await processGalleryImage(landscape, 'image/png');
       expect(result.width).toBe(1600);
       expect(result.height).toBe(900);
+      expect(result.extension).toBe('png');
 
-      const avifMeta = await sharp(result.avifBuffer).metadata();
-      expect(avifMeta.width).toBe(1600);
-      expect(avifMeta.height).toBe(900);
-      expect(['avif', 'heif']).toContain(avifMeta.format);
+      const outMeta = await sharp(result.buffer).metadata();
+      expect(outMeta.width).toBe(1600);
+      expect(outMeta.height).toBe(900);
+      expect(outMeta.format).toBe('png');
     });
 
-    it('encodes portrait image to AVIF while preserving natural 400x1000 dimensions', async () => {
+    it('encodes portrait JPEG image to JPEG while preserving natural 400x1000 dimensions', async () => {
       const portrait = await sharp({
         create: {
           width: 400,
@@ -62,19 +63,54 @@ describe('Media Gallery (Unit)', () => {
       const result = await processGalleryImage(portrait, 'image/jpeg');
       expect(result.width).toBe(400);
       expect(result.height).toBe(1000);
+      expect(result.extension).toBe('jpg');
 
-      const avifMeta = await sharp(result.avifBuffer).metadata();
-      expect(avifMeta.width).toBe(400);
-      expect(avifMeta.height).toBe(1000);
-      expect(['avif', 'heif']).toContain(avifMeta.format);
+      const outMeta = await sharp(result.buffer).metadata();
+      expect(outMeta.width).toBe(400);
+      expect(outMeta.height).toBe(1000);
+      expect(outMeta.format).toBe('jpeg');
     });
 
-    it('rejects empty or non-image buffers', async () => {
+    it('rejects empty or non-image buffers and filters out non-JPEG/PNG formats', async () => {
       await expect(processGalleryImage(Buffer.alloc(0), 'image/png')).rejects.toThrow(
         BadRequestException,
       );
       await expect(
         processGalleryImage(Buffer.from('not-an-image'), 'image/png'),
+      ).rejects.toThrow(BadRequestException);
+
+      const webpBuf = await sharp({
+        create: { width: 64, height: 64, channels: 3, background: { r: 10, g: 20, b: 30 } },
+      })
+        .webp()
+        .toBuffer();
+
+      await expect(
+        processGalleryImage(webpBuf, 'image/webp', 'photo.webp'),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        processGalleryImage(webpBuf, 'image/png', 'disguised.png'),
+      ).rejects.toThrow(BadRequestException);
+
+      const pngBuf = await sharp({
+        create: { width: 64, height: 64, channels: 3, background: { r: 10, g: 20, b: 30 } },
+      })
+        .png()
+        .toBuffer();
+      await expect(
+        processGalleryImage(pngBuf, 'image/png', 'photo.gif'),
+      ).rejects.toThrow(BadRequestException);
+
+      // Genuine PNG uploaded with application/octet-stream (e.g. mobile MultipartFile) is accepted,
+      // while WebP bytes under application/octet-stream are still rejected.
+      const octetPng = await processGalleryImage(
+        pngBuf,
+        'application/octet-stream',
+        'upload.png',
+      );
+      expect(octetPng.width).toBe(64);
+      await expect(
+        processGalleryImage(webpBuf, 'application/octet-stream', 'upload.webp'),
       ).rejects.toThrow(BadRequestException);
     });
   });
@@ -195,6 +231,8 @@ describe('Media Gallery (Unit)', () => {
           findFirst: jest.fn().mockResolvedValue({ id: 'church-1' }),
         },
         member: {
+          findFirst: jest.fn(),
+          update: jest.fn(),
           findUnique: jest.fn().mockResolvedValue({
             id: 'member-1',
             firstName: 'Terseer',
@@ -230,6 +268,23 @@ describe('Media Gallery (Unit)', () => {
         mediaModerationLog: {
           create: jest.fn(),
         },
+        moderationAction: {
+          create: jest.fn(),
+        },
+        report: {
+          create: jest.fn(),
+          findMany: jest.fn().mockResolvedValue([]),
+          updateMany: jest.fn(),
+        },
+        notification: {
+          create: jest.fn(),
+        },
+        session: {
+          updateMany: jest.fn(),
+        },
+        auditLog: {
+          create: jest.fn(),
+        },
         $transaction: jest.fn(async (fnOrOps: any) =>
           typeof fnOrOps === 'function' ? fnOrOps(prisma) : Promise.all(fnOrOps),
         ),
@@ -255,7 +310,7 @@ describe('Media Gallery (Unit)', () => {
       expect(prisma.album.create).not.toHaveBeenCalled();
     });
 
-    it('enforces 20-image quota on personal member album while excluding videos', async () => {
+    it('enforces 10-image quota on personal member album while excluding deleted images and videos', async () => {
       prisma.album.findFirst.mockResolvedValue({
         id: 'album-personal-1',
         churchId: 'church-1',
@@ -278,14 +333,16 @@ describe('Media Gallery (Unit)', () => {
         { consentConfirmed: true },
       );
 
+      expect(MEMBER_PERSONAL_IMAGE_LIMIT).toBe(10);
       expect(res.uploaded).toHaveLength(0);
       expect(res.failed).toHaveLength(1);
-      expect(res.failed[0].error).toContain('20');
+      expect(res.failed[0].error).toContain('10');
 
       expect(prisma.photo.count).toHaveBeenCalledWith({
         where: {
           albumId: 'album-personal-1',
           mediaType: MediaItemType.IMAGE,
+          deletedAt: null,
         },
       });
     });
@@ -376,6 +433,71 @@ describe('Media Gallery (Unit)', () => {
         recursive: true,
         force: true,
       });
+    });
+
+    it('flagPhoto marks photo rejected with reason and resolves open photo reports', async () => {
+      prisma.photo.findFirst.mockResolvedValue({
+        id: 'photo-flag-1',
+        churchId: 'church-1',
+        albumId: 'album-1',
+        uploaderId: 'member-1',
+        status: PhotoStatus.approved,
+      });
+      prisma.photo.update.mockResolvedValue({
+        id: 'photo-flag-1',
+        churchId: 'church-1',
+        albumId: 'album-1',
+        uploaderId: 'member-1',
+        mediaType: MediaItemType.IMAGE,
+        fileUrl: '/api/v1/gallery/media/photo-flag-1/file?variant=processed',
+        status: PhotoStatus.rejected,
+        verificationStatus: MediaVerificationStatus.VERIFIED,
+        rejectionReason: 'Flagged: Lewd content',
+      });
+      prisma.report.updateMany.mockResolvedValue({ count: 1 });
+      prisma.moderationAction.create.mockResolvedValue({});
+      prisma.mediaModerationLog.create.mockResolvedValue({});
+      prisma.notification.create.mockResolvedValue({});
+
+      const flagged = await service.flagPhoto('photo-flag-1', adminActor, {
+        reason: 'Lewd content',
+      });
+      expect(flagged.status).toBe(PhotoStatus.rejected);
+      expect(flagged.rejectionReason).toBe('Flagged: Lewd content');
+      expect(prisma.report.updateMany).toHaveBeenCalled();
+    });
+
+    it('blockMemberFromGallery suspends user with [BLOCKED], revokes sessions, and hides photos', async () => {
+      prisma.member.findFirst.mockResolvedValue({
+        id: 'member-1',
+        churchId: 'church-1',
+        isPlatformAdmin: false,
+      });
+      prisma.member.update.mockResolvedValue({
+        id: 'member-1',
+        verificationState: VerificationState.suspended,
+      });
+      prisma.session.updateMany.mockResolvedValue({ count: 2 });
+      prisma.photo.findMany.mockResolvedValue([{ id: 'p-1' }]);
+      prisma.photo.updateMany.mockResolvedValue({ count: 1 });
+      prisma.report.updateMany.mockResolvedValue({ count: 1 });
+      prisma.auditLog.create.mockResolvedValue({});
+
+      const result = await service.blockMemberFromGallery('member-1', adminActor, {
+        reason: 'Uploaded nudity repeatedly',
+      });
+      expect(result.blocked).toBe(true);
+      expect(prisma.member.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'member-1' },
+          data: expect.objectContaining({
+            verificationState: VerificationState.suspended,
+            suspensionReason: '[BLOCKED] Uploaded nudity repeatedly',
+          }),
+        }),
+      );
+      expect(prisma.session.updateMany).toHaveBeenCalled();
+      expect(prisma.photo.updateMany).toHaveBeenCalled();
     });
   });
 });

@@ -1,11 +1,14 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { IdentityService } from './identity.service';
 import {
+  AddAdminAssignmentDto,
   AssignChurchAdminDto,
   CreateChurchDto,
+  CreateRegionDto,
   FilterChurchesDto,
   UpdateChurchDto,
+  UpdateRegionDto,
 } from './dto/church.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -38,6 +41,45 @@ export class IdentityController {
   @ApiOperation({ summary: 'Get church geo-location pins for map view (CHR-08)' })
   getMapPins(@Query('state') state?: string) {
     return this.identityService.getChurchMapPins(state);
+  }
+
+  @Public()
+  @Get('regions')
+  @ApiQuery({ name: 'includeInactive', required: false })
+  @ApiOperation({ summary: 'List configurable denomination regions/councils' })
+  listRegions(@Query('includeInactive') includeInactive?: string) {
+    return this.identityService.listRegions(includeInactive === 'true');
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.PLATFORM_ADMIN)
+  @Post('regions')
+  @ApiOperation({ summary: 'Create a configurable region/council (Superadmin)' })
+  createRegion(@Body() dto: CreateRegionDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.identityService.createRegion(dto, user.id);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.PLATFORM_ADMIN)
+  @Patch('regions/:regionId')
+  @ApiOperation({ summary: 'Update a configurable region/council (Superadmin)' })
+  updateRegion(
+    @Param('regionId', UuidValidationPipe) regionId: string,
+    @Body() dto: UpdateRegionDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.identityService.updateRegion(regionId, dto, user.id);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.PLATFORM_ADMIN)
+  @Delete('regions/:regionId')
+  @ApiOperation({ summary: 'Delete a region and unlink all churches in it (Superadmin)' })
+  deleteRegion(
+    @Param('regionId', UuidValidationPipe) regionId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.identityService.deleteRegion(regionId, user.id);
   }
 
   @Public()
@@ -91,5 +133,37 @@ export class IdentityController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.identityService.deactivateChurch(churchId, user.id);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.CHURCH_ADMIN, ROLES.PLATFORM_ADMIN)
+  @Get(':churchId/admin-assignments')
+  @ApiOperation({ summary: 'List Subadmin assignments for a church' })
+  listAdminAssignments(@Param('churchId', UuidValidationPipe) churchId: string) {
+    return this.identityService.listAdminAssignments(churchId);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.PLATFORM_ADMIN)
+  @Post(':churchId/admin-assignments')
+  @ApiOperation({ summary: 'Assign a Subadmin to a church (supports multi-church Subadmins)' })
+  addAdminAssignment(
+    @Param('churchId', UuidValidationPipe) churchId: string,
+    @Body() dto: AddAdminAssignmentDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.identityService.addAdminAssignment(churchId, dto, user.id);
+  }
+
+  @ApiBearerAuth()
+  @Roles(ROLES.PLATFORM_ADMIN)
+  @Delete(':churchId/admin-assignments/:userId')
+  @ApiOperation({ summary: 'Remove a Subadmin assignment from a church' })
+  removeAdminAssignment(
+    @Param('churchId', UuidValidationPipe) churchId: string,
+    @Param('userId', UuidValidationPipe) userId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.identityService.removeAdminAssignment(churchId, userId, user.id);
   }
 }

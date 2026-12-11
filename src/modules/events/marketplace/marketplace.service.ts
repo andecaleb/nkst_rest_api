@@ -25,6 +25,7 @@ import {
   RevokeSellerAccessDto,
 } from './marketplace.dto';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
+import { resolveSliceArgs } from '../../../common/utils/pagination.util';
 import { serializeMemberCard } from '../../../common/utils/privacy.util';
 
 @Injectable()
@@ -109,9 +110,12 @@ export class MarketplaceService {
       minPrice?: number;
       maxPrice?: number;
       sellerId?: string;
+      page?: number;
+      limit?: number;
     },
     viewer?: AuthenticatedUser,
   ) {
+    const { skip, take } = resolveSliceArgs(filters.page, filters.limit);
     const now = new Date();
     const activeSellers = await this.prisma.sellerAccess.findMany({
       where: {
@@ -152,6 +156,8 @@ export class MarketplaceService {
         files: { where: { isPreviewImage: true } },
       },
       orderBy: { createdAt: 'desc' },
+      skip,
+      take,
     });
 
     return listings.map((item) => ({

@@ -108,25 +108,34 @@ export class PostsService {
   }
 
   /**
-   * Feeds: Home feed (approved posts from member's church, joined groups, and general audience).
+   * Feeds: Home feed (approved posts from member's church, state churches, joined groups, and general audience).
    */
   async getHomeFeed(query: FilterFeedDto, viewer?: AuthenticatedUser) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
 
-    const where: any = {
-      status: PostStatus.approved,
-      deletedAt: null,
-    };
+    const statusClause =
+      viewer && viewer.verificationState === VerificationState.verified
+        ? {
+            OR: [
+              { status: PostStatus.approved },
+              { authorId: viewer.id, status: PostStatus.pending_review },
+            ],
+          }
+        : { status: PostStatus.approved };
 
-    if (query.category) where.category = query.category;
-    if (query.type) where.type = query.type;
+    const andClauses: any[] = [{ deletedAt: null }, statusClause];
+
+    if (query.category) andClauses.push({ category: query.category });
+    if (query.type) andClauses.push({ type: query.type });
 
     if (query.churchId) {
-      where.OR = [
-        { audience: Audience.church, audienceChurchId: query.churchId },
-        { churchId: query.churchId, audience: Audience.church },
-      ];
+      andClauses.push({
+        OR: [
+          { audience: Audience.church, audienceChurchId: query.churchId },
+          { churchId: query.churchId, audience: Audience.church },
+        ],
+      });
     } else if (query.groupId) {
       const group = await this.prisma.group.findUnique({ where: { id: query.groupId } });
       if (!group) throw new NotFoundException('Group not found');
@@ -140,32 +149,65 @@ export class PostsService {
           throw new ForbiddenException('Private group posts are only visible to group members');
         }
       }
-      where.audience = Audience.group;
-      where.audienceGroupId = query.groupId;
+      andClauses.push({ audience: Audience.group, audienceGroupId: query.groupId });
+    } else if (query.state && query.state.trim() && query.state.trim().toLowerCase() !== 'all states') {
+      const normalizedState = query.state
+        .trim()
+        .replace(/\s+state$/i, '')
+        .trim();
+      const stateChurches = await this.prisma.church.findMany({
+        where: {
+          deletedAt: null,
+          OR: [
+            { state: { equals: normalizedState, mode: 'insensitive' } },
+            { state: { equals: `${normalizedState} State`, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true },
+      });
+      const churchIds = stateChurches.map((c) => c.id);
+      if (churchIds.length === 0) {
+        return {
+          data: [],
+          meta: buildPaginationMeta(0, page, limit),
+        };
+      }
+      andClauses.push({ audience: { in: [Audience.church, Audience.general] } });
+      andClauses.push({
+        OR: [
+          { audienceChurchId: { in: churchIds } },
+          { churchId: { in: churchIds } },
+        ],
+      });
     } else if (viewer) {
       const memberships = await this.prisma.groupMember.findMany({
         where: { memberId: viewer.id },
         select: { groupId: true },
       });
       const groupIds = memberships.map((m) => m.groupId);
-      where.OR = [
-        { audience: Audience.general },
-        { audience: Audience.church, audienceChurchId: viewer.churchId },
-        ...(groupIds.length ? [{ audience: Audience.group, audienceGroupId: { in: groupIds } }] : []),
-      ];
+      andClauses.push({
+        OR: [
+          { audience: Audience.general },
+          { audience: Audience.church },
+          ...(groupIds.length ? [{ audience: Audience.group, audienceGroupId: { in: groupIds } }] : []),
+        ],
+      });
     } else {
-      where.audience = Audience.general;
+      andClauses.push({ audience: { in: [Audience.general, Audience.church] } });
     }
+
+    const where = { AND: andClauses };
 
     const [posts, total] = await Promise.all([
       this.prisma.post.findMany({
         where,
         include: {
-          author: { include: { church: { select: { id: true, name: true } } } },
+          church: { select: { id: true, name: true, state: true } },
+          author: { include: { church: { select: { id: true, name: true, state: true } } } },
           media: { orderBy: { position: 'asc' } },
           _count: { select: { comments: { where: { status: CommentStatus.visible } } } },
         },
-        orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
+        orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -175,6 +217,7 @@ export class PostsService {
     return {
       data: posts.map((p) => ({
         ...p,
+        state: p.church?.state ?? p.author?.church?.state ?? null,
         author: serializeMemberCard(p.author, viewer),
       })),
       meta: buildPaginationMeta(total, page, limit),
@@ -331,11 +374,22 @@ export class PostsService {
         })
       ).map((g) => g.groupId);
 
+      const churchIds =
+        actor.administeredChurchIds.length > 0
+          ? actor.administeredChurchIds
+          : actor.roles.includes('CHURCH_ADMIN')
+            ? [actor.churchId]
+            : [];
+
       where.OR = [
-        {
-          audience: { in: [Audience.general, Audience.church] },
-          churchId: { in: actor.administeredChurchIds },
-        },
+        ...(churchIds.length
+          ? [
+              {
+                audience: { in: [Audience.general, Audience.church] },
+                churchId: { in: churchIds },
+              },
+            ]
+          : []),
         ...(adminGroupIds.length
           ? [{ audience: Audience.group, audienceGroupId: { in: adminGroupIds } }]
           : []),
@@ -344,7 +398,11 @@ export class PostsService {
 
     const posts = await this.prisma.post.findMany({
       where,
-      include: { author: true, media: true },
+      include: {
+        author: { include: { church: { select: { id: true, name: true, state: true } } } },
+        church: { select: { id: true, name: true, state: true } },
+        media: true,
+      },
       orderBy: { createdAt: 'desc' },
     });
 

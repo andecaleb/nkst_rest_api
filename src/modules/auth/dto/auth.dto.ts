@@ -143,6 +143,18 @@ export class ResetPasswordDto {
   newPassword: string;
 }
 
+export class ChangePasswordDto {
+  @ApiPropertyOptional({ description: 'Current or temporary default password' })
+  @IsOptional()
+  @IsString()
+  currentPassword?: string;
+
+  @ApiProperty({ example: 'MyNewPass@2026', minLength: 6 })
+  @IsString()
+  @MinLength(6)
+  newPassword: string;
+}
+
 export class RefreshTokenDto {
   @ApiProperty()
   @IsString()

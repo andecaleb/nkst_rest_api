@@ -23,12 +23,21 @@ export class AnnouncementsController {
   @Get('announcements')
   @ApiQuery({ name: 'category', enum: PostCategory, required: false })
   @ApiQuery({ name: 'churchId', required: false })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiOperation({ summary: 'List official announcements (ANN-02)' })
   listAnnouncements(
     @Query('category') category?: PostCategory,
     @Query('churchId') churchId?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
   ) {
-    return this.announcementsService.listAnnouncements({ category, churchId });
+    return this.announcementsService.listAnnouncements({
+      category,
+      churchId,
+      page,
+      limit,
+    });
   }
 
   @ApiBearerAuth()
@@ -79,9 +88,15 @@ export class AnnouncementsController {
 
   @ApiBearerAuth()
   @Get('notifications')
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiOperation({ summary: 'Get in-app notifications and unread count (NOT-01)' })
-  listNotifications(@CurrentUser() user: AuthenticatedUser) {
-    return this.announcementsService.listNotifications(user);
+  listNotifications(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    return this.announcementsService.listNotifications(user, { page, limit });
   }
 
   @ApiBearerAuth()

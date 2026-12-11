@@ -27,3 +27,23 @@ export function buildPaginationMeta(total: number, page = 1, limit = 20) {
     hasPreviousPage: page > 1,
   };
 }
+
+export function resolveSliceArgs(
+  rawPage?: unknown,
+  rawLimit?: unknown,
+  defaultLimit = 20,
+): { page: number; limit: number; skip: number; take: number } {
+  const parsedPage = Number(rawPage);
+  const parsedLimit = Number(rawLimit);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1;
+  const limit =
+    Number.isFinite(parsedLimit) && parsedLimit >= 1
+      ? Math.min(100, Math.floor(parsedLimit))
+      : defaultLimit;
+  return {
+    page,
+    limit,
+    skip: (page - 1) * limit,
+    take: limit,
+  };
+}

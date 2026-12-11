@@ -337,3 +337,55 @@ export class FilterMediaReportsDto {
   @Max(100)
   limit?: number;
 }
+
+export class ReportPhotoDto {
+  @ApiProperty({
+    enum: ['nudity', 'lewd_content', 'violation', 'safeguarding', 'other'],
+  })
+  @IsIn(['nudity', 'lewd_content', 'violation', 'safeguarding', 'other'])
+  category: 'nudity' | 'lewd_content' | 'violation' | 'safeguarding' | 'other';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  detail?: string;
+}
+
+export class FlagPhotoDto {
+  @ApiProperty({ example: 'Contains inappropriate or lewd content' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  reason: string;
+}
+
+export class BlockMemberFromGalleryDto {
+  @ApiProperty({ example: 'Repeated upload of nudity or abusive photos' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  reason: string;
+}
+
+export class FilterAdminMemberPhotosDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  churchId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  memberId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @ApiPropertyOptional({ enum: ['all', 'reported', 'flagged', 'approved', 'pending'] })
+  @IsOptional()
+  @IsIn(['all', 'reported', 'flagged', 'approved', 'pending'])
+  view?: 'all' | 'reported' | 'flagged' | 'approved' | 'pending';
+}

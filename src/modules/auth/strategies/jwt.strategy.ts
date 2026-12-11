@@ -37,7 +37,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const member = await this.prisma.member.findUnique({
       where: { id: payload.sub },
       include: {
+        church: { select: { regionId: true } },
         administeredChurches: { select: { id: true } },
+        adminAssignments: { select: { churchId: true } },
         memberRoles: { include: { role: true } },
         groupMemberships: {
           where: { role: 'admin' },
@@ -50,6 +52,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Account is inactive or not found');
     }
 
+    const administeredChurchIdSet = new Set<string>([
+      ...member.administeredChurches.map((c) => c.id),
+      ...(member.adminAssignments ?? []).map((a) => a.churchId),
+    ]);
+
     const roles = new Set<string>([ROLES.MEMBER]);
     for (const mr of member.memberRoles) {
       roles.add(mr.role.name);
@@ -57,7 +64,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (member.isPlatformAdmin) {
       roles.add(ROLES.PLATFORM_ADMIN);
     }
-    if (member.administeredChurches.length > 0) {
+    if (administeredChurchIdSet.size > 0) {
       roles.add(ROLES.CHURCH_ADMIN);
     }
     if (member.groupMemberships.length > 0) {
@@ -69,9 +76,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: member.email,
       phone: member.phone,
       churchId: member.churchId,
+      regionId: member.church?.regionId ?? null,
       verificationState: member.verificationState,
       isPlatformAdmin: member.isPlatformAdmin,
-      administeredChurchIds: member.administeredChurches.map((c) => c.id),
+      administeredChurchIds: Array.from(administeredChurchIdSet),
       roles: Array.from(roles),
       sessionId: session.id,
     };

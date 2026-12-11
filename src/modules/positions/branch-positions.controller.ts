@@ -38,10 +38,14 @@ export class BranchPositionsController {
   @ApiOperation({ summary: 'Get the authenticated member effective permissions in their branch' })
   async getMyPermissions(@CurrentUser() user: AuthenticatedUser) {
     const branchId = this.authorizationService.resolveUserBranchId(user);
-    const effective = await this.authorizationService.getEffectivePermissions(user, { branchId });
+    const [effective, isCatechismLeader] = await Promise.all([
+      this.authorizationService.getEffectivePermissions(user, { branchId }),
+      this.authorizationService.isCatechismLeader(user, branchId),
+    ]);
     return {
       branchId,
       permissions: Array.from(effective),
+      isCatechismLeader,
     };
   }
 

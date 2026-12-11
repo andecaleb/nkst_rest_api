@@ -8,11 +8,12 @@ import {
   Post,
   Query,
   Res,
+  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
   ApiConsumes,
@@ -25,12 +26,16 @@ import type { Response } from 'express';
 import { GalleryService } from './gallery.service';
 import {
   AddVideoLinkDto,
+  BlockMemberFromGalleryDto,
   BulkApproveAlbumPendingDto,
   BulkMediaModerationDto,
   CreateAlbumDto,
   CreateMediaReportDto,
   FilterAdminAlbumsDto,
+  FilterAdminMemberPhotosDto,
   FilterMediaReportsDto,
+  FlagPhotoDto,
+  ReportPhotoDto,
   ResolveMediaReportDto,
   ReviewPhotoDto,
   UpdateAlbumDto,
@@ -47,7 +52,7 @@ import {
 } from '../../../common/decorators/current-user.decorator';
 import { NotSuspendedGuard } from '../../../common/guards/not-suspended.guard';
 import { UuidValidationPipe } from '../../../common/pipes/uuid-validation.pipe';
-import { MAX_IMAGE_BYTES } from './media-processor.util';
+import { MAX_IMAGE_BYTES, transcodeLegacyAvifToJpeg } from './media-processor.util';
 
 @ApiTags('07 — Media Gallery')
 @Controller('gallery')
@@ -176,11 +181,11 @@ export class GalleryController {
   @Post('me/photos/upload')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
-    FilesInterceptor('files', 20, {
+    FilesInterceptor('files', 10, {
       limits: { fileSize: MAX_IMAGE_BYTES },
     }),
   )
-  @ApiOperation({ summary: 'Member uploads images to their personal album (20-image limit)' })
+  @ApiOperation({ summary: 'Member uploads images to their personal album (10-image limit)' })
   uploadImagesToPersonalAlbum(
     @UploadedFiles() files: Array<{ originalname: string; mimetype: string; buffer: Buffer }>,
     @CurrentUser() actor: AuthenticatedUser,
@@ -192,9 +197,37 @@ export class GalleryController {
       eventName: body?.eventName,
       hasMinors: body?.hasMinors === 'true' || body?.hasMinors === true,
       consentConfirmed:
-        body?.consentConfirmed === 'true' || body?.consentConfirmed === true,
+        body?.consentConfirmed === undefined
+          ? true
+          : body?.consentConfirmed === 'true' || body?.consentConfirmed === true,
       parentalConsentConfirmed:
         body?.parentalConsentConfirmed === 'true' || body?.parentalConsentConfirmed === true,
+    });
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(NotSuspendedGuard)
+  @Post('me/photos/:photoId/replace')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_IMAGE_BYTES },
+    }),
+  )
+  @ApiOperation({ summary: 'Replace an existing personal profile photo slot (10-image limit)' })
+  replacePersonalPhoto(
+    @Param('photoId', UuidValidationPipe) photoId: string,
+    @UploadedFile() file: { originalname: string; mimetype: string; buffer: Buffer },
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() body: any,
+  ) {
+    return this.galleryService.replacePersonalPhoto(photoId, file, actor, {
+      caption: body?.caption,
+      hasMinors: body?.hasMinors === 'true' || body?.hasMinors === true,
+      consentConfirmed:
+        body?.consentConfirmed === undefined
+          ? true
+          : body?.consentConfirmed === 'true' || body?.consentConfirmed === true,
     });
   }
 
@@ -222,7 +255,6 @@ export class GalleryController {
   }
 
   @Public()
-  @Public()
   @Get('media/:photoId/file')
   @ApiOperation({ summary: 'Controlled media file endpoint enforcing centralized visibility policy' })
   async serveMediaFile(
@@ -237,7 +269,14 @@ export class GalleryController {
       viewer,
     );
     if (filePath.endsWith('.avif')) {
-      res.type('image/avif');
+      const jpegBuffer = await transcodeLegacyAvifToJpeg(filePath);
+      res.type('image/jpeg');
+      return res.send(jpegBuffer);
+    }
+    if (filePath.endsWith('.png')) {
+      res.type('image/png');
+    } else if (filePath.endsWith('.jpg') || filePath.endsWith('.jpeg')) {
+      res.type('image/jpeg');
     }
     return res.sendFile(filePath);
   }
@@ -249,6 +288,8 @@ export class GalleryController {
   @ApiQuery({ name: 'albumId', required: false })
   @ApiQuery({ name: 'eventName', required: false })
   @ApiQuery({ name: 'uploaderId', required: false })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiOperation({ summary: 'Browse publicly visible approved & verified media' })
   listPhotos(
     @Query('churchId') churchId?: string,
@@ -256,10 +297,12 @@ export class GalleryController {
     @Query('albumId') albumId?: string,
     @Query('eventName') eventName?: string,
     @Query('uploaderId') uploaderId?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
     @CurrentUser() viewer?: AuthenticatedUser,
   ) {
     return this.galleryService.listPhotos(
-      { churchId, category, albumId, eventName, uploaderId },
+      { churchId, category, albumId, eventName, uploaderId, page, limit },
       viewer,
     );
   }
@@ -299,6 +342,52 @@ export class GalleryController {
     @Body() dto: VerifyMediaDto,
   ) {
     return this.galleryService.verifyMedia(photoId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(NotSuspendedGuard)
+  @Post('photos/:photoId/report')
+  @ApiOperation({ summary: 'Report a user photo for nudity, lewd content, or community violation' })
+  reportPhoto(
+    @Param('photoId', UuidValidationPipe) photoId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: ReportPhotoDto,
+  ) {
+    return this.galleryService.reportPhoto(photoId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @Get('admin/member-photos')
+  @ApiOperation({
+    summary: 'List all member uploaded photos with reports and flag state (Church Admin or Super Admin)',
+  })
+  listAdminMemberPhotos(
+    @Query() query: FilterAdminMemberPhotosDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.galleryService.listAdminMemberPhotos(actor, query);
+  }
+
+  @ApiBearerAuth()
+  @Patch('admin/photos/:photoId/flag')
+  @ApiOperation({ summary: 'Flag and hide a member photo (Church Admin or Super Admin)' })
+  flagMemberPhoto(
+    @Param('photoId', UuidValidationPipe) photoId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: FlagPhotoDto,
+  ) {
+    return this.galleryService.flagPhoto(photoId, actor, dto);
+  }
+
+  @ApiBearerAuth()
+  @Post('admin/members/:memberId/block')
+  @ApiOperation({ summary: 'Block a member from the platform (Church Admin or Super Admin)' })
+  blockMemberFromGallery(
+    @Param('memberId', UuidValidationPipe) memberId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: BlockMemberFromGalleryDto,
+  ) {
+    return this.galleryService.blockMemberFromGallery(memberId, actor, dto);
   }
 
   @ApiBearerAuth()

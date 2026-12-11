@@ -21,14 +21,25 @@ export class GroupsController {
   @ApiQuery({ name: 'churchId', required: false })
   @ApiQuery({ name: 'scope', enum: GroupScope, required: false })
   @ApiQuery({ name: 'visibility', enum: GroupVisibility, required: false })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiOperation({ summary: 'Browse and filter groups (GRP-01)' })
   listGroups(
     @Query('search') search?: string,
     @Query('churchId') churchId?: string,
     @Query('scope') scope?: GroupScope,
     @Query('visibility') visibility?: GroupVisibility,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
   ) {
-    return this.groupsService.listGroups({ search, churchId, scope, visibility });
+    return this.groupsService.listGroups({
+      search,
+      churchId,
+      scope,
+      visibility,
+      page,
+      limit,
+    });
   }
 
   @ApiBearerAuth()

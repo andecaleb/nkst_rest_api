@@ -16,6 +16,8 @@ import { AuditModule } from './modules/audit/audit.module';
 import { PositionsModule } from './modules/positions/positions.module';
 import { ClassificationsModule } from './modules/classifications/classifications.module';
 import { JobsModule } from './modules/jobs/jobs.module';
+import { AlertsModule } from './modules/alerts/alerts.module';
+import { ProjectsModule } from './modules/projects/projects.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { PositionPermissionGuard } from './common/guards/position-permission.guard';
@@ -49,6 +51,8 @@ import { JsonApiInterceptor } from './common/interceptors/json-api.interceptor';
     PositionsModule,
     ClassificationsModule,
     JobsModule,
+    AlertsModule,
+    ProjectsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

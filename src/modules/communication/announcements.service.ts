@@ -19,6 +19,7 @@ import {
   UpdateNotificationPreferencesDto,
 } from './dto/communication.dto';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { resolveSliceArgs } from '../../common/utils/pagination.util';
 import { serializeMemberCard } from '../../common/utils/privacy.util';
 
 @Injectable()
@@ -112,7 +113,13 @@ export class AnnouncementsService {
     return { ...post, author: serializeMemberCard(post.author, actor) };
   }
 
-  async listAnnouncements(filters: { category?: PostCategory; churchId?: string }) {
+  async listAnnouncements(filters: {
+    category?: PostCategory;
+    churchId?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const { skip, take } = resolveSliceArgs(filters.page, filters.limit);
     const items = await this.prisma.post.findMany({
       where: {
         isOfficial: true,
@@ -122,7 +129,9 @@ export class AnnouncementsService {
         ...(filters.churchId ? { audienceChurchId: filters.churchId } : {}),
       },
       include: { author: true, media: true },
-      orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take,
     });
 
     return items.map((p) => ({ ...p, author: serializeMemberCard(p.author) }));
@@ -197,7 +206,11 @@ export class AnnouncementsService {
   /**
    * NOT-01..05: In-app notification list + on-read check for seller access expiring in 7 days.
    */
-  async listNotifications(user: AuthenticatedUser) {
+  async listNotifications(
+    user: AuthenticatedUser,
+    filters?: { page?: number; limit?: number },
+  ) {
+    const { skip, take } = resolveSliceArgs(filters?.page, filters?.limit);
     // Compute "access expiring in 7 days" on read without scheduled job (file 10)
     const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const expiringAccess = await this.prisma.sellerAccess.findFirst({
@@ -234,7 +247,8 @@ export class AnnouncementsService {
       this.prisma.notification.findMany({
         where: { memberId: user.id },
         orderBy: { createdAt: 'desc' },
-        take: 50,
+        skip,
+        take,
       }),
       this.prisma.notification.count({
         where: { memberId: user.id, readAt: null },

@@ -9,38 +9,57 @@ export const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
   'image/jpg',
   'image/png',
-  'image/webp',
-  'image/avif',
+  'image/pjpeg',
 ]);
+const NEUTRAL_BINARY_MIME_TYPES = new Set([
+  'application/octet-stream',
+  'image/*',
+  '',
+]);
+const ALLOWED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png']);
+const ALLOWED_SHARP_FORMATS = new Set(['jpeg', 'png']);
+const UNSUPPORTED_FORMAT_MSG =
+  'Unsupported image format. Only JPEG, JPG, and PNG images are allowed.';
 
 export const MEDIA_STORAGE_ROOT = path.resolve(
   process.env.MEDIA_STORAGE_DIR || path.join(process.cwd(), 'storage', 'media-gallery'),
 );
 
 export interface ProcessedImageResult {
-  avifBuffer: Buffer;
+  buffer: Buffer;
+  extension: 'jpg' | 'png';
   width: number;
   height: number;
 }
 
 /**
- * Validates and converts an uploaded image to AVIF format while preserving
- * its original dimensions and aspect ratio (no resizing or canvas padding).
+ * Validates that a buffer is a genuine non-empty JPEG/JPG/PNG image within MAX_IMAGE_BYTES.
  */
-export async function processGalleryImage(
+export async function validateJpegOrPngImage(
   buffer: Buffer,
   mimeType?: string,
-): Promise<ProcessedImageResult> {
+  filename?: string,
+): Promise<Metadata> {
   if (!buffer || buffer.length === 0) {
     throw new BadRequestException('Uploaded image file is empty.');
   }
   if (buffer.length > MAX_IMAGE_BYTES) {
     throw new BadRequestException('Image file exceeds maximum size of 10 MB.');
   }
-  if (mimeType && !ALLOWED_IMAGE_MIME_TYPES.has(mimeType.toLowerCase())) {
-    throw new BadRequestException(
-      'Unsupported image format. Only JPEG, PNG, WebP, and AVIF images are allowed.',
-    );
+  if (mimeType !== undefined) {
+    const normalizedMime = mimeType.toLowerCase().trim();
+    if (
+      !ALLOWED_IMAGE_MIME_TYPES.has(normalizedMime) &&
+      !NEUTRAL_BINARY_MIME_TYPES.has(normalizedMime)
+    ) {
+      throw new BadRequestException(UNSUPPORTED_FORMAT_MSG);
+    }
+  }
+  if (filename) {
+    const ext = path.extname(filename).toLowerCase();
+    if (ext && !ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
+      throw new BadRequestException(UNSUPPORTED_FORMAT_MSG);
+    }
   }
 
   let metadata: Metadata;
@@ -51,24 +70,40 @@ export async function processGalleryImage(
   }
 
   const format = metadata.format;
-  if (!format || !['jpeg', 'png', 'webp', 'avif', 'heif'].includes(format)) {
-    throw new BadRequestException(
-      'Unsupported or undecodable image format. Only JPEG, PNG, WebP, and AVIF are supported.',
-    );
+  if (!format || !ALLOWED_SHARP_FORMATS.has(format)) {
+    throw new BadRequestException(UNSUPPORTED_FORMAT_MSG);
   }
+  return metadata;
+}
 
-  const avifBuffer = await sharp(buffer)
-    .rotate() // Respect EXIF orientation without resizing or cropping
-    .avif({ quality: 75 })
-    .toBuffer();
+/**
+ * Validates JPEG/JPG/PNG input and normalizes EXIF orientation into JPEG or PNG
+ * while preserving original dimensions and aspect ratio (universally decodable on Android/iOS/Web).
+ */
+export async function processGalleryImage(
+  buffer: Buffer,
+  mimeType?: string,
+  filename?: string,
+): Promise<ProcessedImageResult> {
+  const metadata = await validateJpegOrPngImage(buffer, mimeType, filename);
+  const isPng = metadata.format === 'png';
+  const pipeline = sharp(buffer).rotate();
+  const outBuffer = isPng
+    ? await pipeline.png().toBuffer()
+    : await pipeline.jpeg({ quality: 85 }).toBuffer();
 
-  const avifMeta = await sharp(avifBuffer).metadata();
+  const outMeta = await sharp(outBuffer).metadata();
 
   return {
-    avifBuffer,
-    width: avifMeta.width ?? metadata.width ?? 0,
-    height: avifMeta.height ?? metadata.height ?? 0,
+    buffer: outBuffer,
+    extension: isPng ? 'png' : 'jpg',
+    width: outMeta.width ?? metadata.width ?? 0,
+    height: outMeta.height ?? metadata.height ?? 0,
   };
+}
+
+export async function transcodeLegacyAvifToJpeg(filePath: string): Promise<Buffer> {
+  return sharp(filePath).jpeg({ quality: 85 }).toBuffer();
 }
 
 export async function storeProcessedGalleryImage(
@@ -85,13 +120,15 @@ export async function storeProcessedGalleryImage(
   const absDir = path.join(MEDIA_STORAGE_ROOT, relDir);
   await fs.mkdir(absDir, { recursive: true });
 
-  const avifFileKey = path.join(relDir, `${itemUuid}.avif`).replace(/\\/g, '/');
-  await fs.writeFile(path.join(MEDIA_STORAGE_ROOT, avifFileKey), processed.avifBuffer);
+  const fileKey = path
+    .join(relDir, `${itemUuid}.${processed.extension}`)
+    .replace(/\\/g, '/');
+  await fs.writeFile(path.join(MEDIA_STORAGE_ROOT, fileKey), processed.buffer);
 
   return {
-    originalFileKey: avifFileKey,
-    processedFileKey: avifFileKey,
-    thumbnailFileKey: avifFileKey,
+    originalFileKey: fileKey,
+    processedFileKey: fileKey,
+    thumbnailFileKey: fileKey,
   };
 }
 

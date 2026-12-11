@@ -46,18 +46,25 @@ export class OnboardingController {
     return this.onboardingService.acknowledgeRequest(requestId, user, dto);
   }
 
-  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true })
   @Get('queue')
   @ApiQuery({ name: 'churchId', required: false })
-  @ApiOperation({ summary: 'View verification review queue (VER-03 — requires members.verify)' })
-  getQueue(@CurrentUser() actor: AuthenticatedUser, @Query('churchId') churchId?: string) {
-    return this.onboardingService.getVerificationQueue(actor, churchId);
+  @ApiQuery({ name: 'pathway', required: false })
+  @ApiOperation({
+    summary:
+      'View verification review queue (VER-03 — requires members.verify, or Catechism Leader for catechism pathway)',
+  })
+  getQueue(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query('churchId') churchId?: string,
+    @Query('pathway') pathway?: string,
+  ) {
+    return this.onboardingService.getVerificationQueue(actor, churchId, pathway);
   }
 
-  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true })
   @Patch('requests/:requestId/approve')
   @ApiOperation({
-    summary: 'Approve a verification request and release held content (VER-07 — requires members.verify)',
+    summary:
+      'Approve a verification request and release held content (VER-07 — requires members.verify, or Catechism Leader for catechism pathway)',
   })
   approve(
     @Param('requestId', UuidValidationPipe) requestId: string,
@@ -67,10 +74,10 @@ export class OnboardingController {
     return this.onboardingService.approveRequest(requestId, actor, dto);
   }
 
-  @RequirePermission(POSITION_PERMISSIONS.MEMBERS_VERIFY, { allowPlatformAdmin: true })
   @Patch('requests/:requestId/reject')
   @ApiOperation({
-    summary: 'Reject a verification request with a mandatory reason (VER-04 — requires members.verify)',
+    summary:
+      'Reject a verification request with a mandatory reason (VER-04 — requires members.verify, or Catechism Leader for catechism pathway)',
   })
   reject(
     @Param('requestId', UuidValidationPipe) requestId: string,

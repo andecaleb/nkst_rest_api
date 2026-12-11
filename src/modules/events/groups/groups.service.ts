@@ -16,6 +16,7 @@ import {
 import { PrismaService } from '../../../database/prisma.service';
 import { CreateGroupDto, DecideJoinRequestDto } from './groups.dto';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
+import { resolveSliceArgs } from '../../../common/utils/pagination.util';
 import { calculateAge, serializeMemberCard } from '../../../common/utils/privacy.util';
 
 @Injectable()
@@ -82,7 +83,10 @@ export class GroupsService {
     churchId?: string;
     scope?: GroupScope;
     visibility?: GroupVisibility;
+    page?: number;
+    limit?: number;
   }) {
+    const { skip, take } = resolveSliceArgs(filters.page, filters.limit);
     return this.prisma.group.findMany({
       where: {
         status: 'active',
@@ -105,6 +109,8 @@ export class GroupsService {
         _count: { select: { members: true } },
       },
       orderBy: { createdAt: 'desc' },
+      skip,
+      take,
     });
   }
 

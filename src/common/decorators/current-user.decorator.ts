@@ -6,6 +6,7 @@ export interface AuthenticatedUser {
   email: string;
   phone: string;
   churchId: string;
+  regionId?: string | null;
   verificationState: VerificationState;
   isPlatformAdmin: boolean;
   administeredChurchIds: string[];

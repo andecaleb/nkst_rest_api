@@ -39,6 +39,8 @@ export class ResourcesController {
   @ApiQuery({ name: 'format', enum: ResourceFormat, required: false })
   @ApiQuery({ name: 'ownerId', required: false })
   @ApiQuery({ name: 'inStock', type: Boolean, required: false })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiOperation({ summary: 'Browse and search approved resources in the Central Library (RES-09, RES-10)' })
   browseCentralLibrary(
     @Query('search') search?: string,
@@ -49,10 +51,12 @@ export class ResourcesController {
     @Query('format') format?: ResourceFormat,
     @Query('ownerId') ownerId?: string,
     @Query('inStock') inStock?: boolean,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
     @CurrentUser() viewer?: AuthenticatedUser,
   ) {
     return this.resourcesService.browseCentralLibrary(
-      { search, churchId, category, resourceType, access, format, ownerId, inStock },
+      { search, churchId, category, resourceType, access, format, ownerId, inStock, page, limit },
       viewer,
     );
   }

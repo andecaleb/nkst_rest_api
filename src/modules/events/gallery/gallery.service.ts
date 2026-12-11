@@ -18,17 +18,24 @@ import {
   PhotoCategory,
   PhotoStatus,
   Prisma,
+  ReportReason,
+  ReportStatus,
+  ReportSubjectType,
   VerificationState,
 } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import {
   AddVideoLinkDto,
+  BlockMemberFromGalleryDto,
   BulkApproveAlbumPendingDto,
   BulkMediaModerationDto,
   CreateAlbumDto,
   CreateMediaReportDto,
   FilterAdminAlbumsDto,
+  FilterAdminMemberPhotosDto,
   FilterMediaReportsDto,
+  FlagPhotoDto,
+  ReportPhotoDto,
   ResolveMediaReportDto,
   ReviewPhotoDto,
   UpdateAlbumDto,
@@ -39,7 +46,7 @@ import {
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
 import { ROLES } from '../../../common/constants/roles.constant';
 import { POSITION_PERMISSIONS } from '../../../common/constants/position-permissions.constant';
-import { buildPaginationMeta } from '../../../common/utils/pagination.util';
+import { buildPaginationMeta, resolveSliceArgs } from '../../../common/utils/pagination.util';
 import { serializeMemberCard } from '../../../common/utils/privacy.util';
 import {
   deleteAlbumStorageDir,
@@ -50,7 +57,7 @@ import {
 } from './media-processor.util';
 import { parseAndValidateVideoUrl } from './video-link.util';
 
-export const MEMBER_PERSONAL_IMAGE_LIMIT = 20;
+export const MEMBER_PERSONAL_IMAGE_LIMIT = 10;
 
 export function isMediaItemPubliclyVisible(item: {
   status: PhotoStatus;
@@ -58,10 +65,19 @@ export function isMediaItemPubliclyVisible(item: {
   deletedAt: Date | null;
   album?: { status: AlbumStatus; deletedAt: Date | null } | null;
   church?: { status: ChurchStatus; deletedAt: Date | null } | null;
+  uploader?: {
+    verificationState?: VerificationState;
+    deletedAt?: Date | null;
+    deactivatedAt?: Date | null;
+  } | null;
 }): boolean {
   if (item.deletedAt !== null) return false;
   if (item.status !== PhotoStatus.approved) return false;
   if (item.verificationStatus !== MediaVerificationStatus.VERIFIED) return false;
+  if (item.uploader) {
+    if (item.uploader.deletedAt || item.uploader.deactivatedAt) return false;
+    if (item.uploader.verificationState === VerificationState.suspended) return false;
+  }
   if (item.album) {
     if (item.album.deletedAt !== null) return false;
     if (item.album.status !== AlbumStatus.ACTIVE) return false;
@@ -377,6 +393,7 @@ export class GalleryService {
         where: {
           albumId: existing.id,
           mediaType: MediaItemType.IMAGE,
+          deletedAt: null,
         },
       });
       return {
@@ -415,7 +432,11 @@ export class GalleryService {
       });
       if (!raceExisting) throw new ConflictException('Unable to provision personal album.');
       const imageCount = await this.prisma.photo.count({
-        where: { albumId: raceExisting.id, mediaType: MediaItemType.IMAGE },
+        where: {
+          albumId: raceExisting.id,
+          mediaType: MediaItemType.IMAGE,
+          deletedAt: null,
+        },
       });
       return {
         ...raceExisting,
@@ -700,22 +721,33 @@ export class GalleryService {
 
     for (const file of files) {
       try {
-        const processed = await processGalleryImage(file.buffer, file.mimetype);
+        const processed = await processGalleryImage(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+    );
         const storedKeys = await storeProcessedGalleryImage(
           churchId,
           targetAlbum.id,
           processed,
         );
 
-        const defaultStatus = isModerator
-          ? PhotoStatus.approved
-          : actor.verificationState === VerificationState.verified
-            ? PhotoStatus.pending_review
-            : PhotoStatus.held_unverified;
+        const autoApprovePersonal =
+          isPersonalOwner &&
+          actor.verificationState === VerificationState.verified &&
+          !meta.hasMinors;
 
-        const defaultVerification = isModerator
-          ? MediaVerificationStatus.VERIFIED
-          : MediaVerificationStatus.UNVERIFIED;
+        const defaultStatus =
+          isModerator || autoApprovePersonal
+            ? PhotoStatus.approved
+            : actor.verificationState === VerificationState.verified
+              ? PhotoStatus.pending_review
+              : PhotoStatus.held_unverified;
+
+        const defaultVerification =
+          isModerator || autoApprovePersonal
+            ? MediaVerificationStatus.VERIFIED
+            : MediaVerificationStatus.UNVERIFIED;
 
         const now = new Date();
 
@@ -725,6 +757,7 @@ export class GalleryService {
               where: {
                 albumId: targetAlbum!.id,
                 mediaType: MediaItemType.IMAGE,
+                deletedAt: null,
               },
             });
             if (currentCount >= MEMBER_PERSONAL_IMAGE_LIMIT) {
@@ -781,7 +814,11 @@ export class GalleryService {
     const totalPersonalImages =
       targetAlbum.albumType === AlbumType.MEMBER
         ? await this.prisma.photo.count({
-            where: { albumId: targetAlbum.id, mediaType: MediaItemType.IMAGE },
+            where: {
+              albumId: targetAlbum.id,
+              mediaType: MediaItemType.IMAGE,
+              deletedAt: null,
+            },
           })
         : null;
 
@@ -897,6 +934,13 @@ export class GalleryService {
       include: {
         album: { select: { status: true, deletedAt: true } },
         church: { select: { status: true, deletedAt: true } },
+        uploader: {
+          select: {
+            verificationState: true,
+            deletedAt: true,
+            deactivatedAt: true,
+          },
+        },
       },
     });
     if (!photo || photo.mediaType !== MediaItemType.IMAGE) {
@@ -952,7 +996,7 @@ export class GalleryService {
         throw new ForbiddenException('Members may only submit media to their own personal album.');
       }
       const count = await this.prisma.photo.count({
-        where: { albumId, mediaType: MediaItemType.IMAGE },
+        where: { albumId, mediaType: MediaItemType.IMAGE, deletedAt: null },
       });
       if (count >= MEMBER_PERSONAL_IMAGE_LIMIT) {
         throw new BadRequestException(
@@ -1002,15 +1046,23 @@ export class GalleryService {
       albumId?: string;
       eventName?: string;
       uploaderId?: string;
+      page?: number;
+      limit?: number;
     },
     viewer?: AuthenticatedUser,
   ) {
+    const { skip, take } = resolveSliceArgs(filters.page, filters.limit);
     const photos = await this.prisma.photo.findMany({
       where: {
         status: PhotoStatus.approved,
         verificationStatus: MediaVerificationStatus.VERIFIED,
         deletedAt: null,
         church: { status: ChurchStatus.active, deletedAt: null },
+        uploader: {
+          deletedAt: null,
+          deactivatedAt: null,
+          verificationState: { not: VerificationState.suspended },
+        },
         OR: [
           { albumId: null },
           { album: { status: AlbumStatus.ACTIVE, deletedAt: null } },
@@ -1029,7 +1081,8 @@ export class GalleryService {
         album: { select: { id: true, title: true, status: true, deletedAt: true } },
       },
       orderBy: { createdAt: 'desc' },
-      take: 60,
+      skip,
+      take,
     });
 
     return photos.map((p) => ({
@@ -1204,6 +1257,23 @@ export class GalleryService {
           action: 'media.soft_deleted',
         },
       }),
+      ...(isMod && this.prisma.report
+        ? [
+            this.prisma.report.updateMany({
+              where: {
+                subjectType: ReportSubjectType.photo,
+                subjectId: photoId,
+                status: ReportStatus.open,
+              },
+              data: {
+                status: ReportStatus.actioned,
+                handledById: actor.id,
+                handledAt: new Date(),
+                resolutionNote: 'Photo deleted by administrator',
+              },
+            }),
+          ]
+        : []),
     ]);
 
     await deleteStoredMediaFiles([
@@ -1505,5 +1575,581 @@ export class GalleryService {
     });
 
     return updatedReport;
+  }
+
+  /**
+   * Replace an existing personal profile photo slot atomically (preserves 10-image limit).
+   */
+  async replacePersonalPhoto(
+    photoId: string,
+    file: { originalname: string; mimetype: string; buffer: Buffer },
+    actor: AuthenticatedUser,
+    meta: {
+      caption?: string;
+      hasMinors?: boolean;
+      consentConfirmed?: boolean;
+    },
+  ) {
+    if (!file) {
+      throw new BadRequestException('Replacement image file is required.');
+    }
+
+    const existing = await this.prisma.photo.findFirst({
+      where: {
+        id: photoId,
+        deletedAt: null,
+        mediaType: MediaItemType.IMAGE,
+      },
+      include: { album: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Photo to replace was not found.');
+    }
+    if (existing.uploaderId !== actor.id) {
+      throw new ForbiddenException('You can only replace your own uploaded photos.');
+    }
+    if (meta.consentConfirmed === false) {
+      throw new BadRequestException('Consent confirmation is required.');
+    }
+
+    const personalAlbum =
+      existing.album ?? (await this.getOrCreatePersonalAlbum(actor));
+    const churchId = existing.churchId || actor.churchId;
+
+    const processed = await processGalleryImage(
+      file.buffer,
+      file.mimetype,
+      file.originalname,
+    );
+    const storedKeys = await storeProcessedGalleryImage(
+      churchId,
+      personalAlbum.id,
+      processed,
+    );
+
+    const autoApprove =
+      actor.verificationState === VerificationState.verified && !meta.hasMinors;
+    const now = new Date();
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.photo.update({
+        where: { id: existing.id },
+        data: {
+          deletedAt: now,
+          originalFileKey: null,
+          processedFileKey: null,
+          thumbnailFileKey: null,
+        },
+      });
+
+      const replacement = await tx.photo.create({
+        data: {
+          albumId: personalAlbum.id,
+          churchId,
+          uploaderId: actor.id,
+          mediaType: MediaItemType.IMAGE,
+          fileUrl: '',
+          originalFileKey: storedKeys.originalFileKey,
+          processedFileKey: storedKeys.processedFileKey,
+          thumbnailFileKey: storedKeys.thumbnailFileKey,
+          caption:
+            meta.caption !== undefined
+              ? meta.caption.trim() || null
+              : existing.caption,
+          category: existing.category ?? PhotoCategory.other,
+          hasMinors: Boolean(meta.hasMinors),
+          consentConfirmed: meta.consentConfirmed ?? true,
+          parentalConsentConfirmed: Boolean(meta.hasMinors),
+          status: autoApprove
+            ? PhotoStatus.approved
+            : actor.verificationState === VerificationState.verified
+              ? PhotoStatus.pending_review
+              : PhotoStatus.held_unverified,
+          verificationStatus: autoApprove
+            ? MediaVerificationStatus.VERIFIED
+            : MediaVerificationStatus.UNVERIFIED,
+          approvedAt: autoApprove ? now : null,
+        },
+        include: { uploader: true },
+      });
+
+      await tx.mediaModerationLog.create({
+        data: {
+          photoId: replacement.id,
+          albumId: personalAlbum.id,
+          actorId: actor.id,
+          action: 'media.replaced_slot',
+          previousValue: existing.id,
+          newValue: replacement.id,
+        },
+      });
+
+      return replacement;
+    });
+
+    const updatedWithUrl = await this.prisma.photo.update({
+      where: { id: created.id },
+      data: {
+        fileUrl: `/api/v1/gallery/media/${created.id}/file?variant=processed`,
+      },
+      include: { uploader: true },
+    });
+
+    await deleteStoredMediaFiles([
+      existing.originalFileKey,
+      existing.processedFileKey,
+      existing.thumbnailFileKey,
+    ]);
+
+    const imageCount = await this.prisma.photo.count({
+      where: {
+        albumId: personalAlbum.id,
+        mediaType: MediaItemType.IMAGE,
+        deletedAt: null,
+      },
+    });
+
+    return {
+      photo: this.serializeMediaItem(updatedWithUrl, actor),
+      replacedPhotoId: existing.id,
+      imageCount,
+      imageLimit: MEMBER_PERSONAL_IMAGE_LIMIT,
+      remainingImageAllowance: Math.max(0, MEMBER_PERSONAL_IMAGE_LIMIT - imageCount),
+    };
+  }
+
+  /**
+   * Member report against a user photo (nudity, lewd content, violation, safeguarding).
+   * Notifies the branch Church Admin and platform Super Admins immediately.
+   */
+  async reportPhoto(
+    photoId: string,
+    reporter: AuthenticatedUser,
+    dto: ReportPhotoDto,
+  ) {
+    const photo = await this.prisma.photo.findFirst({
+      where: { id: photoId, deletedAt: null },
+      include: {
+        church: { select: { id: true, name: true, adminMemberId: true } },
+        uploader: { select: { id: true, firstName: true, surname: true } },
+      },
+    });
+    if (!photo) throw new NotFoundException('Photo not found.');
+    if (photo.uploaderId === reporter.id) {
+      throw new BadRequestException('You cannot report your own photo.');
+    }
+
+    const mappedReason =
+      dto.category === 'safeguarding'
+        ? ReportReason.minor_removal_request
+        : dto.category === 'other'
+          ? ReportReason.other
+          : ReportReason.inappropriate;
+
+    const categoryLabel =
+      dto.category === 'nudity'
+        ? 'NUDITY'
+        : dto.category === 'lewd_content'
+          ? 'LEWD CONTENT'
+          : dto.category === 'violation'
+            ? 'COMMUNITY VIOLATION'
+            : dto.category === 'safeguarding'
+              ? 'SAFEGUARDING'
+              : 'OTHER';
+
+    const detail = dto.detail?.trim()
+      ? `[${categoryLabel}] ${dto.detail.trim()}`
+      : `[${categoryLabel}] Reported by member`;
+
+    const report = await this.prisma.report.create({
+      data: {
+        subjectType: ReportSubjectType.photo,
+        subjectId: photoId,
+        reporterId: reporter.id,
+        reason: mappedReason,
+        detail,
+      },
+    });
+
+    if (dto.category === 'safeguarding') {
+      await this.prisma.photo.update({
+        where: { id: photoId },
+        data: { status: PhotoStatus.pending_review },
+      });
+    }
+
+    await this.prisma.mediaModerationLog.create({
+      data: {
+        photoId,
+        albumId: photo.albumId,
+        actorId: reporter.id,
+        action: 'media.reported',
+        reason: detail,
+      },
+    });
+
+    if (this.prisma.notification) {
+      const superAdmins = await this.prisma.member.findMany({
+        where: { isPlatformAdmin: true, deletedAt: null },
+        select: { id: true },
+      });
+      const recipientIds = new Set<string>(superAdmins.map((s) => s.id));
+      if (photo.church?.adminMemberId) {
+        recipientIds.add(photo.church.adminMemberId);
+      }
+      const uploaderName = photo.uploader
+        ? `${photo.uploader.firstName} ${photo.uploader.surname}`.trim()
+        : 'Member';
+      await Promise.all(
+        Array.from(recipientIds).map((memberId) =>
+          this.prisma.notification.create({
+            data: {
+              memberId,
+              type: 'photo_reported',
+              subjectType: 'photo',
+              subjectId: photoId,
+              title: `Photo Reported (${categoryLabel})`,
+              body: `A photo uploaded by ${uploaderName} was reported for ${categoryLabel.toLowerCase()}.`,
+            },
+          }),
+        ),
+      );
+    }
+
+    return report;
+  }
+
+  /**
+   * Lists every member's uploaded photos (Church Admin scoped to branch, Super Admin global)
+   * with attached photo reports and flag status.
+   */
+  async listAdminMemberPhotos(
+    actor: AuthenticatedUser,
+    query: FilterAdminMemberPhotosDto,
+  ) {
+    const authorizedChurchIds = await this.getAuthorizedChurchIds(actor);
+    if (!actor.isPlatformAdmin && authorizedChurchIds.length === 0) {
+      throw new ForbiddenException(
+        'Only Church Admins or Super Admins can inspect all member photos.',
+      );
+    }
+
+    if (
+      query.churchId &&
+      !actor.isPlatformAdmin &&
+      !authorizedChurchIds.includes(query.churchId)
+    ) {
+      throw new ForbiddenException('You can only inspect member photos in your assigned church.');
+    }
+
+    const where: Prisma.PhotoWhereInput = {
+      deletedAt: null,
+      mediaType: MediaItemType.IMAGE,
+      ...(!actor.isPlatformAdmin
+        ? { churchId: { in: authorizedChurchIds } }
+        : query.churchId
+          ? { churchId: query.churchId }
+          : {}),
+      ...(query.memberId ? { uploaderId: query.memberId } : {}),
+    };
+
+    if (query.view === 'flagged') {
+      where.status = { in: [PhotoStatus.rejected, PhotoStatus.removed] };
+    } else if (query.view === 'approved') {
+      where.status = PhotoStatus.approved;
+    } else if (query.view === 'pending') {
+      where.status = { in: [PhotoStatus.pending_review, PhotoStatus.held_unverified] };
+    }
+
+    const photos = await this.prisma.photo.findMany({
+      where,
+      include: {
+        uploader: {
+          select: {
+            id: true,
+            firstName: true,
+            middleName: true,
+            surname: true,
+            photoUrl: true,
+            churchId: true,
+            verificationState: true,
+            suspensionReason: true,
+            profileVisibility: true,
+          },
+        },
+        church: { select: { id: true, name: true } },
+        album: { select: { id: true, title: true, albumType: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+
+    const photoIds = photos.map((p) => p.id);
+    const reports =
+      photoIds.length > 0 && this.prisma.report
+        ? await this.prisma.report.findMany({
+            where: {
+              subjectType: ReportSubjectType.photo,
+              subjectId: { in: photoIds },
+            },
+            include: {
+              reporter: { select: { id: true, firstName: true, surname: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+          })
+        : [];
+
+    const reportsByPhoto = new Map<string, typeof reports>();
+    for (const r of reports) {
+      const list = reportsByPhoto.get(r.subjectId) ?? [];
+      list.push(r);
+      reportsByPhoto.set(r.subjectId, list);
+    }
+
+    const search = query.search?.trim().toLowerCase() ?? '';
+    const items = photos
+      .map((p) => {
+        const photoReports = reportsByPhoto.get(p.id) ?? [];
+        const openReportsCount = photoReports.filter(
+          (r) => r.status === ReportStatus.open,
+        ).length;
+        const uploaderName = p.uploader
+          ? [p.uploader.firstName, p.uploader.middleName, p.uploader.surname]
+              .filter(Boolean)
+              .join(' ')
+              .trim()
+          : 'Member';
+        const isBlockedUser =
+          p.uploader?.verificationState === VerificationState.suspended &&
+          typeof p.uploader?.suspensionReason === 'string' &&
+          p.uploader.suspensionReason.startsWith('[BLOCKED]');
+        return {
+          ...this.serializeMediaItem(p, actor),
+          church: p.church,
+          album: p.album,
+          uploaderProfile: p.uploader
+            ? {
+                id: p.uploader.id,
+                fullName: uploaderName,
+                photoUrl: p.uploader.photoUrl,
+                verificationState: p.uploader.verificationState,
+                isBlocked: isBlockedUser,
+                isSuspended:
+                  p.uploader.verificationState === VerificationState.suspended,
+              }
+            : null,
+          isFlagged:
+            p.status === PhotoStatus.rejected || p.status === PhotoStatus.removed,
+          openReportsCount,
+          reports: photoReports.map((r) => ({
+            id: r.id,
+            reason: r.reason,
+            detail: r.detail,
+            status: r.status,
+            createdAt: r.createdAt,
+            reporterName: r.reporter
+              ? `${r.reporter.firstName} ${r.reporter.surname}`.trim()
+              : 'Member',
+          })),
+        };
+      })
+      .filter((item) => {
+        if (query.view === 'reported' && item.openReportsCount === 0) {
+          return false;
+        }
+        if (search.length > 0) {
+          const hay =
+            `${item.uploaderProfile?.fullName ?? ''} ${item.caption ?? ''} ${item.church?.name ?? ''}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+    return items;
+  }
+
+  /**
+   * Flag / hide a member's photo (Church Admin for their branch or Super Admin).
+   */
+  async flagPhoto(photoId: string, actor: AuthenticatedUser, dto: FlagPhotoDto) {
+    const photo = await this.prisma.photo.findFirst({
+      where: { id: photoId, deletedAt: null },
+    });
+    if (!photo) throw new NotFoundException('Media item not found.');
+
+    await this.assertChurchModerator(actor, photo.churchId);
+
+    const reason = dto.reason.trim();
+    const flagReason = reason.startsWith('Flagged:')
+      ? reason
+      : `Flagged: ${reason}`;
+    const now = new Date();
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updatedPhoto = await tx.photo.update({
+        where: { id: photoId },
+        data: {
+          status: PhotoStatus.rejected,
+          rejectionReason: flagReason,
+          rejectedById: actor.id,
+          rejectedAt: now,
+        },
+        include: { uploader: true },
+      });
+
+      if (tx.report) {
+        await tx.report.updateMany({
+          where: {
+            subjectType: ReportSubjectType.photo,
+            subjectId: photoId,
+            status: ReportStatus.open,
+          },
+          data: {
+            status: ReportStatus.actioned,
+            handledById: actor.id,
+            handledAt: now,
+            resolutionNote: flagReason,
+          },
+        });
+      }
+
+      await tx.moderationAction.create({
+        data: {
+          subjectType: ModerationSubjectType.photo,
+          subjectId: photoId,
+          moderatorId: actor.id,
+          action: ModerationActionType.reject,
+          reason: flagReason,
+        },
+      });
+
+      await tx.mediaModerationLog.create({
+        data: {
+          photoId,
+          albumId: photo.albumId,
+          actorId: actor.id,
+          action: 'media.flagged',
+          previousValue: photo.status,
+          newValue: PhotoStatus.rejected,
+          reason: flagReason,
+        },
+      });
+
+      return updatedPhoto;
+    });
+
+    if (this.prisma.notification) {
+      await this.prisma.notification.create({
+        data: {
+          memberId: photo.uploaderId,
+          type: 'photo_flagged',
+          subjectType: 'photo',
+          subjectId: photoId,
+          title: 'Photo Flagged by Admin',
+          body: `Your uploaded photo was flagged and hidden: ${reason}`,
+        },
+      });
+    }
+
+    return this.serializeMediaItem(updated, actor);
+  }
+
+  /**
+   * Block a member from the platform (Church Admin for their branch or Super Admin).
+   * Revokes active sessions, hides their uploaded photos, and prevents platform access.
+   */
+  async blockMemberFromGallery(
+    memberId: string,
+    actor: AuthenticatedUser,
+    dto: BlockMemberFromGalleryDto,
+  ) {
+    const target = await this.prisma.member.findFirst({
+      where: { id: memberId, deletedAt: null },
+    });
+    if (!target) throw new NotFoundException('Member not found.');
+    if (target.isPlatformAdmin) {
+      throw new ForbiddenException('Cannot block the Super Admin.');
+    }
+    if (target.id === actor.id) {
+      throw new BadRequestException('You cannot block your own account.');
+    }
+
+    await this.assertChurchModerator(actor, target.churchId);
+
+    const reason = dto.reason.trim();
+    const blockedReason = reason.startsWith('[BLOCKED]')
+      ? reason
+      : `[BLOCKED] ${reason}`;
+    const now = new Date();
+
+    const updatedMember = await this.prisma.$transaction(async (tx) => {
+      const m = await tx.member.update({
+        where: { id: memberId },
+        data: {
+          verificationState: VerificationState.suspended,
+          suspensionReason: blockedReason,
+          suspendedAt: now,
+          suspendedById: actor.id,
+        },
+      });
+
+      await tx.session.updateMany({
+        where: { memberId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      const userPhotos = await tx.photo.findMany({
+        where: { uploaderId: memberId, deletedAt: null },
+        select: { id: true },
+      });
+      const userPhotoIds = userPhotos.map((p) => p.id);
+
+      await tx.photo.updateMany({
+        where: { uploaderId: memberId, deletedAt: null },
+        data: {
+          status: PhotoStatus.removed,
+          rejectionReason: blockedReason,
+          rejectedById: actor.id,
+          rejectedAt: now,
+        },
+      });
+
+      if (userPhotoIds.length > 0 && tx.report) {
+        await tx.report.updateMany({
+          where: {
+            subjectType: ReportSubjectType.photo,
+            subjectId: { in: userPhotoIds },
+            status: ReportStatus.open,
+          },
+          data: {
+            status: ReportStatus.actioned,
+            handledById: actor.id,
+            handledAt: now,
+            resolutionNote: `Account blocked: ${reason}`,
+          },
+        });
+      }
+
+      if (tx.auditLog) {
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: 'member:block',
+            entityType: 'member',
+            entityId: memberId,
+            metadata: { reason },
+          },
+        });
+      }
+
+      return m;
+    });
+
+    return {
+      blocked: true,
+      memberId: updatedMember.id,
+      verificationState: updatedMember.verificationState,
+      reason,
+    };
   }
 }

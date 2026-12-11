@@ -7,6 +7,7 @@ import { seedPositions } from './seeds/seed-positions';
 import { seedKadunaNigerChurches } from './seeds/seed-kaduna-niger';
 import { seedPosts } from './seeds/seed-posts';
 import { seedClassifications } from './seeds/seed-classifications';
+import { seedAlertsAndProjects } from './seeds/seed-alerts-projects';
 
 const prisma = new PrismaClient();
 
@@ -20,6 +21,7 @@ async function main() {
   await seedKadunaNigerChurches(prisma);
   await seedPosts(prisma);
   await seedClassifications(prisma);
+  await seedAlertsAndProjects(prisma);
   console.log('NKST API database seed completed successfully.');
 }
 

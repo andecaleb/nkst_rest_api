@@ -25,6 +25,10 @@ const MEMBER_SUMMARY_SELECT = {
   surname: true,
   email: true,
   churchId: true,
+  church: { select: { id: true, name: true } },
+  photoUrl: true,
+  profileVisibility: true,
+  verificationState: true,
 };
 
 @Injectable()

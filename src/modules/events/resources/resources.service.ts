@@ -18,6 +18,7 @@ import {
 import { PrismaService } from '../../../database/prisma.service';
 import { CreateResourceDto, ReviewResourceDto, UpdateResourceDto } from './resources.dto';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
+import { resolveSliceArgs } from '../../../common/utils/pagination.util';
 import { serializeMemberCard } from '../../../common/utils/privacy.util';
 
 @Injectable()
@@ -264,9 +265,12 @@ export class ResourcesService {
       format?: ResourceFormat;
       ownerId?: string;
       inStock?: boolean;
+      page?: number;
+      limit?: number;
     },
     viewer?: AuthenticatedUser,
   ) {
+    const { skip, take } = resolveSliceArgs(filters.page, filters.limit);
     const resources = await this.prisma.resource.findMany({
       where: {
         status: ResourceStatus.approved,
@@ -294,6 +298,8 @@ export class ResourcesService {
         files: true,
       },
       orderBy: { createdAt: 'desc' },
+      skip,
+      take,
     });
 
     return resources.map((r) => ({

@@ -144,4 +144,29 @@ export class AuthorizationService {
     const effective = await this.getEffectivePermissions(user, { branchId, requestCache });
     return effective.has(POSITION_PERMISSIONS.BRANCH_SUPER_ADMIN);
   }
+
+  /**
+   * True if the user holds an active Catechism Leader / Instructor position in the branch.
+   */
+  async isCatechismLeader(user: AuthenticatedUser, branchId?: string): Promise<boolean> {
+    const targetBranchId = branchId ?? this.resolveUserBranchId(user);
+    if (!targetBranchId || user.churchId !== targetBranchId) {
+      return false;
+    }
+
+    const assignment = await this.prisma.positionAssignment.findFirst({
+      where: {
+        memberId: user.id,
+        churchId: targetBranchId,
+        endedAt: null,
+        position: {
+          isActive: true,
+          title: { contains: 'catechism', mode: 'insensitive' },
+        },
+      },
+      select: { id: true },
+    });
+
+    return Boolean(assignment);
+  }
 }

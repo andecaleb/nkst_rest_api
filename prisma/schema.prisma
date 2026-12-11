@@ -461,9 +461,44 @@ model MemberRole {
 // 03 — CHURCHES & AFFILIATION
 // ============================================================================
 
+model Region {
+  id         String   @id @default(uuid())
+  name       String
+  code       String?  @unique
+  levelLabel String   @default("Region") @map("level_label")
+  parentId   String?  @map("parent_id")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  parent   Region?  @relation("RegionHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children Region[] @relation("RegionHierarchy")
+  churches Church[]
+
+  @@index([parentId])
+  @@map("regions")
+}
+
+model AdminAssignment {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  churchId     String   @map("church_id")
+  assignedById String?  @map("assigned_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user       Member  @relation("AdminAssignmentUser", fields: [userId], references: [id], onDelete: Cascade)
+  church     Church  @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  assignedBy Member? @relation("AdminAssignmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, churchId])
+  @@index([churchId])
+  @@map("admin_assignments")
+}
+
 model Church {
   id             String       @id @default(uuid())
   name           String
+  regionId       String?      @map("region_id")
   state          String
   lga            String
   town           String
@@ -481,7 +516,9 @@ model Church {
   updatedAt      DateTime     @updatedAt @map("updated_at")
   deletedAt      DateTime?    @map("deleted_at")
 
+  region               Region?               @relation(fields: [regionId], references: [id], onDelete: SetNull)
   adminMember          Member?               @relation("ChurchAdmin", fields: [adminMemberId], references: [id], onDelete: SetNull)
+  adminAssignments     AdminAssignment[]
   members              Member[]              @relation("ChurchMembers")
   gallery              Gallery?
   albums               Album[]
@@ -499,8 +536,10 @@ model Church {
   positionAssignments  PositionAssignment[]
   positionPermissions  PositionPermission[]
   jobListings          JobListing[]
+  projects             Project[]
 
   @@unique([name, lga])
+  @@index([regionId])
   @@index([state])
   @@index([lga])
   @@index([latitude, longitude])
@@ -544,6 +583,18 @@ model Member {
 
   church                 Church                  @relation("ChurchMembers", fields: [churchId], references: [id])
   administeredChurches   Church[]                @relation("ChurchAdmin")
+  adminAssignments       AdminAssignment[]       @relation("AdminAssignmentUser")
+  assignedChurchAdmins   AdminAssignment[]       @relation("AdminAssignmentAssigner")
+  alertsCreated          Alert[]                 @relation("AlertCreator")
+  alertReads             AlertRead[]
+  projectsCreated        Project[]               @relation("ProjectCreator")
+  projectsReviewed       Project[]               @relation("ProjectReviewer")
+  projectContributions   ProjectContribution[]   @relation("ContributionRecorder")
+  projectMediaUploaded   ProjectMedia[]          @relation("ProjectMediaUploader")
+  projectDocsUploaded    ProjectDocument[]       @relation("ProjectDocumentUploader")
+  projectUpdatesCreated  ProjectUpdate[]         @relation("ProjectUpdateAuthor")
+  projectContactRoles    ProjectContact[]        @relation("ProjectContactMember")
+  projectStatusChanges   ProjectStatusLog[]      @relation("ProjectStatusActor")
   socialLinks            MemberSocialLink[]
   socialAccounts         SocialAccount[]
   sessions               Session[]
@@ -1245,12 +1296,13 @@ model Notification {
 }
 
 model DeviceToken {
-  id        String         @id @default(uuid())
-  memberId  String         @map("member_id")
-  platform  DevicePlatform
-  token     String         @unique
-  createdAt DateTime       @default(now()) @map("created_at")
-  updatedAt DateTime       @updatedAt @map("updated_at")
+  id               String         @id @default(uuid())
+  memberId         String         @map("member_id")
+  platform         DevicePlatform
+  token            String         @unique
+  subscribedTopics String[]       @default([]) @map("subscribed_topics")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
 
   member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
@@ -1259,13 +1311,14 @@ model DeviceToken {
 }
 
 model NotificationPreference {
-  id                String   @id @default(uuid())
-  memberId          String   @unique @map("member_id")
-  pushReactions     Boolean  @default(true) @map("push_reactions")
-  pushComments      Boolean  @default(true) @map("push_comments")
-  pushAnnouncements Boolean  @default(true) @map("push_announcements")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  id                 String   @id @default(uuid())
+  memberId           String   @unique @map("member_id")
+  pushReactions      Boolean  @default(true) @map("push_reactions")
+  pushComments       Boolean  @default(true) @map("push_comments")
+  pushAnnouncements  Boolean  @default(true) @map("push_announcements")
+  mutedAlertTypeKeys String[] @default([]) @map("muted_alert_type_keys")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
@@ -1551,4 +1604,298 @@ model JobListingSkill {
   @@unique([jobListingId, skillId])
   @@index([skillId])
   @@map("job_listing_skills")
+}
+
+// ============================================================================
+// 13 — ALERTS MODULE (TYPES, LAUNCH CAROUSEL, SCOPED ALERTS & READ TRACKING)
+// ============================================================================
+
+enum AlertScope {
+  GLOBAL
+  REGION
+  CHURCH
+}
+
+enum AlertPriority {
+  LOW
+  NORMAL
+  URGENT
+}
+
+enum AlertStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  EXPIRED
+  ARCHIVED
+}
+
+model AlertType {
+  id                String        @id @default(uuid())
+  key               String        @unique
+  label             String
+  colorPrimary      String        @map("color_primary")
+  colorAccent       String        @map("color_accent")
+  illustrationAsset String        @map("illustration_asset")
+  defaultPriority   AlertPriority @default(NORMAL) @map("default_priority")
+  supportsCountdown Boolean       @default(false) @map("supports_countdown")
+  isActive          Boolean       @default(true) @map("is_active")
+  sortOrder         Int           @default(0) @map("sort_order")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  alerts Alert[]
+
+  @@map("alert_types")
+}
+
+model Alert {
+  id                String        @id @default(uuid())
+  typeKey           String        @map("type_key")
+  title             String        @db.VarChar(80)
+  body              String        @db.VarChar(500)
+  imageUrl          String?       @map("image_url")
+  scope             AlertScope
+  targetRegionIds   String[]      @default([]) @map("target_region_ids")
+  targetChurchIds   String[]      @default([]) @map("target_church_ids")
+  locationTag       String?       @map("location_tag")
+  priority          AlertPriority @default(NORMAL)
+  eventStartsAt     DateTime?     @map("event_starts_at")
+  startsShowingAt   DateTime      @default(now()) @map("starts_showing_at")
+  expiresAt         DateTime      @map("expires_at")
+  ctaLabel          String?       @map("cta_label")
+  ctaAction         String?       @map("cta_action")
+  linkedProjectId   String?       @map("linked_project_id")
+  status            AlertStatus   @default(ACTIVE)
+  pushSentAt        DateTime?     @map("push_sent_at")
+  reminder24hSentAt DateTime?     @map("reminder_24h_sent_at")
+  reminder1hSentAt  DateTime?     @map("reminder_1h_sent_at")
+  createdById       String        @map("created_by")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+  deletedAt         DateTime?     @map("deleted_at")
+
+  alertType     AlertType   @relation(fields: [typeKey], references: [key])
+  linkedProject Project?    @relation(fields: [linkedProjectId], references: [id], onDelete: SetNull)
+  createdBy     Member      @relation("AlertCreator", fields: [createdById], references: [id])
+  reads         AlertRead[]
+
+  @@index([status, priority, expiresAt])
+  @@index([startsShowingAt, expiresAt])
+  @@index([typeKey])
+  @@map("alerts")
+}
+
+model AlertRead {
+  id             String    @id @default(uuid())
+  alertId        String    @map("alert_id")
+  userId         String    @map("user_id")
+  seenAt         DateTime? @map("seen_at")
+  dismissedAt    DateTime? @map("dismissed_at")
+  acknowledgedAt DateTime? @map("acknowledged_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  alert Alert  @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  user  Member @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([alertId, userId])
+  @@index([userId])
+  @@map("alert_reads")
+}
+
+// ============================================================================
+// 14 — PROJECTS MODULE (WORKFLOW, FINANCIALS, MEDIA, DOCS, UPDATES, CONTACTS)
+// ============================================================================
+
+enum ProjectStatus {
+  DRAFT
+  LOCAL
+  PENDING_REVIEW
+  APPROVED_GLOBAL
+  REJECTED
+  UNPUBLISHED
+}
+
+enum ProjectProgressStatus {
+  PLANNED
+  ONGOING
+  COMPLETED
+  ON_HOLD
+}
+
+enum ProjectMediaType {
+  IMAGE
+  VIDEO
+}
+
+enum ProjectDocumentVisibility {
+  ADMINS_ONLY
+  CHURCH
+  PUBLIC
+}
+
+model Project {
+  id             String                @id @default(uuid())
+  churchId       String                @map("church_id")
+  title          String
+  summary        String                @db.VarChar(200)
+  description    String
+  category       String
+  locationText   String                @map("location_text")
+  status         ProjectStatus         @default(DRAFT)
+  progressStatus ProjectProgressStatus @default(PLANNED) @map("progress_status")
+  startDate      DateTime?             @map("start_date")
+  targetEndDate  DateTime?             @map("target_end_date")
+  coverImageUrl  String?               @map("cover_image_url")
+  currency       String                @default("NGN")
+  targetAmount   Decimal               @db.Decimal(14, 2) @map("target_amount")
+  amountRaised   Decimal               @default(0) @db.Decimal(14, 2) @map("amount_raised")
+  reviewNote     String?               @map("review_note")
+  submittedAt    DateTime?             @map("submitted_at")
+  reviewedAt     DateTime?             @map("reviewed_at")
+  reviewedById   String?               @map("reviewed_by")
+  createdById    String                @map("created_by")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+  deletedAt      DateTime?             @map("deleted_at")
+
+  church        Church                @relation(fields: [churchId], references: [id])
+  createdBy     Member                @relation("ProjectCreator", fields: [createdById], references: [id])
+  reviewedBy    Member?               @relation("ProjectReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  contributions ProjectContribution[]
+  budgetItems   ProjectBudgetItem[]
+  media         ProjectMedia[]
+  documents     ProjectDocument[]
+  updates       ProjectUpdate[]
+  contacts      ProjectContact[]
+  statusLogs    ProjectStatusLog[]
+  linkedAlerts  Alert[]
+
+  @@index([churchId, status])
+  @@index([status, createdAt])
+  @@map("projects")
+}
+
+model ProjectContribution {
+  id           String   @id @default(uuid())
+  projectId    String   @map("project_id")
+  amount       Decimal  @db.Decimal(14, 2)
+  date         DateTime @default(now())
+  donorName    String?  @map("donor_name")
+  donorConsent Boolean  @default(false) @map("donor_consent")
+  method       String
+  note         String?
+  recordedById String   @map("recorded_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  recordedBy Member  @relation("ContributionRecorder", fields: [recordedById], references: [id])
+
+  @@index([projectId, date])
+  @@map("project_contributions")
+}
+
+model ProjectBudgetItem {
+  id            String   @id @default(uuid())
+  projectId     String   @map("project_id")
+  label         String
+  plannedAmount Decimal  @db.Decimal(14, 2) @map("planned_amount")
+  spentAmount   Decimal  @default(0) @db.Decimal(14, 2) @map("spent_amount")
+  sortOrder     Int      @default(0) @map("sort_order")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_budget_items")
+}
+
+model ProjectMedia {
+  id           String           @id @default(uuid())
+  projectId    String           @map("project_id")
+  type         ProjectMediaType
+  url          String
+  thumbnailUrl String?          @map("thumbnail_url")
+  caption      String?
+  takenAt      DateTime?        @map("taken_at")
+  sortOrder    Int              @default(0) @map("sort_order")
+  isCover      Boolean          @default(false) @map("is_cover")
+  uploadedById String           @map("uploaded_by")
+  createdAt    DateTime         @default(now()) @map("created_at")
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy Member  @relation("ProjectMediaUploader", fields: [uploadedById], references: [id])
+
+  @@index([projectId, sortOrder])
+  @@map("project_media")
+}
+
+model ProjectDocument {
+  id           String                    @id @default(uuid())
+  projectId    String                    @map("project_id")
+  title        String
+  fileUrl      String                    @map("file_url")
+  fileType     String                    @map("file_type")
+  sizeBytes    Int                       @map("size_bytes")
+  visibility   ProjectDocumentVisibility @default(CHURCH)
+  uploadedById String                    @map("uploaded_by")
+  createdAt    DateTime                  @default(now()) @map("created_at")
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy Member  @relation("ProjectDocumentUploader", fields: [uploadedById], references: [id])
+
+  @@index([projectId])
+  @@map("project_documents")
+}
+
+model ProjectUpdate {
+  id          String   @id @default(uuid())
+  projectId   String   @map("project_id")
+  title       String
+  body        String
+  images      String[] @default([])
+  createdById String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy Member  @relation("ProjectUpdateAuthor", fields: [createdById], references: [id])
+
+  @@index([projectId, createdAt])
+  @@map("project_updates")
+}
+
+model ProjectContact {
+  id        String   @id @default(uuid())
+  projectId String   @map("project_id")
+  userId    String   @map("user_id")
+  roleLabel String   @map("role_label")
+  showPhone Boolean  @default(false) @map("show_phone")
+  showEmail Boolean  @default(false) @map("show_email")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    Member  @relation("ProjectContactMember", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([projectId, sortOrder])
+  @@map("project_contacts")
+}
+
+model ProjectStatusLog {
+  id         String         @id @default(uuid())
+  projectId  String         @map("project_id")
+  fromStatus ProjectStatus? @map("from_status")
+  toStatus   ProjectStatus  @map("to_status")
+  actorId    String         @map("actor_id")
+  reason     String?
+  at         DateTime       @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actor   Member  @relation("ProjectStatusActor", fields: [actorId], references: [id])
+
+  @@index([projectId, at])
+  @@map("project_status_logs")
 }
